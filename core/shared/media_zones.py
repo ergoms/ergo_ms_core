@@ -1,4 +1,4 @@
-"""Зоны media: префикс пути ведёт на другой каталог или другой media_api.
+"""Зоны media: префикс пути ведёт на другой каталог, другую базу или другой media_api.
 
 Файл — ``media_zones.yaml`` в корне проекта. Пустой адрес удалённой зоны
 её выключает, и файлы остаются в обычном корне. Самый длинный префикс побеждает.
@@ -82,8 +82,17 @@ def _parse_zone(item: object, filename: str) -> MediaZone | None:
     if not prefix:
         raise ValueError(f'{filename}: у зоны пустой prefix')
     mode = str(item.get('mode') or '').strip().lower()
-    if mode not in {'remote', 'local'}:
-        raise ValueError(f'{filename}: mode зоны {prefix} — remote или local')
+    if mode not in {'remote', 'local', 'database'}:
+        raise ValueError(f'{filename}: mode зоны {prefix} — remote, local или database')
+    if mode == 'database':
+        # root необязателен: пока строка ещё не в базе, чтение берёт этот каталог.
+        root = _expand(str(item.get('root') or '')).strip()
+        if root:
+            resolved = Path(root).expanduser()
+            if not resolved.is_absolute():
+                raise ValueError(f'{filename}: root зоны {prefix} должен быть абсолютным путём')
+            root = str(resolved)
+        return MediaZone(prefix=prefix, mode='database', base_url='', root=root, key='')
     if mode == 'remote':
         base_url = _expand(str(item.get('base_url') or '')).rstrip('/')
         if not base_url:
