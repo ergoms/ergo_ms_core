@@ -6,6 +6,8 @@
 # Пустой base_url выключает зону.
 #
 # local — каталог на другом диске этой машины. root абсолютный.
+# database — тело страницы в PostgreSQL этой машины, столбец сжимает pglz.
+# root тогда необязателен: с него ещё читаются файлы, которых в таблице нет.
 # На сервере, который только принимает файлы, чужой base_url не задают.
 
 zones:
@@ -16,4 +18,8 @@ zones:
 
   - prefix: <name>/archive
     mode: local
+    root: /path/to/disk/media
+
+  - prefix: <name>/pages
+    mode: database
     root: /path/to/disk/media
