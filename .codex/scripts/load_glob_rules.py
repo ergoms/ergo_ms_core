@@ -28,10 +28,12 @@ def match_glob(path, glob):
 def referenced_paths(event):
     cwd = Path(event["cwd"])
     tool = event.get("tool_input") or {}
+    if isinstance(tool, str):
+        tool = {"command": tool}
     if event["hook_event_name"] == "UserPromptSubmit":
         text = event.get("prompt", "")
     else:
-        text = tool.get("command", "")
+        text = tool.get("command") or tool.get("cmd") or ""
         cwd = cwd / (tool.get("workdir") or "")
     is_patch = event.get("tool_name") == "apply_patch"
     if is_patch:

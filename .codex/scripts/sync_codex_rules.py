@@ -139,7 +139,13 @@ def main():
         if path not in copies and MARK in path.read_text(encoding="utf-8"):
             path.unlink(missing_ok=True)
     if args.session_start and MEMORY.is_file():
-        memory = MEMORY.read_text(encoding="utf-8").strip()
+        try:
+            memory = MEMORY.read_text(encoding="utf-8").strip()
+        except PermissionError:
+            print(json.dumps({
+                "systemMessage": "Правила Codex синхронизированы. Локальная память недоступна для чтения.",
+            }, ensure_ascii=False))
+            return 0
         if memory:
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "SessionStart",
