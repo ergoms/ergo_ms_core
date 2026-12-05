@@ -7,6 +7,7 @@
           {
             "type": "command",
             "command": "project_dir=\"$PWD\"; while [ ! -f \"$project_dir/.codex-project-instructions\" ] && [ \"$project_dir\" != / ]; do project_dir=\"$(dirname \"$project_dir\")\"; done; python3 -B \"$project_dir/.codex/scripts/sync_codex_rules.py\" --session-start",
+            "commandWindows": "python -I -B -X utf8 -c \"import sys; from pathlib import Path; cwd = Path.cwd(); root = next(p for p in (cwd, *cwd.parents) if (p / '.codex-project-instructions').is_file()); sys.path.insert(0, str(root / '.codex/scripts')); from sync_codex_rules import main; sys.exit(main())\" --session-start",
             "timeout": 30,
             "statusMessage": "Синхронизирую правила Codex",
             "additionalContextLimit": 2000
@@ -20,6 +21,7 @@
           {
             "type": "command",
             "command": "project_dir=\"$PWD\"; while [ ! -f \"$project_dir/.codex-project-instructions\" ] && [ \"$project_dir\" != / ]; do project_dir=\"$(dirname \"$project_dir\")\"; done; python3 -B \"$project_dir/.codex/scripts/load_glob_rules.py\"",
+            "commandWindows": "python -I -B -X utf8 -c \"import sys; from pathlib import Path; cwd = Path.cwd(); root = next(p for p in (cwd, *cwd.parents) if (p / '.codex-project-instructions').is_file()); sys.path.insert(0, str(root / '.codex/scripts')); from load_glob_rules import main; sys.exit(main())\"",
             "timeout": 10,
             "additionalContextLimit": 16000,
             "statusMessage": "Подбираю правила по путям"
@@ -33,6 +35,7 @@
           {
             "type": "command",
             "command": "project_dir=\"$PWD\"; while [ ! -f \"$project_dir/.codex-project-instructions\" ] && [ \"$project_dir\" != / ]; do project_dir=\"$(dirname \"$project_dir\")\"; done; python3 -B \"$project_dir/.codex/scripts/load_glob_rules.py\"",
+            "commandWindows": "python -I -B -X utf8 -c \"import sys; from pathlib import Path; cwd = Path.cwd(); root = next(p for p in (cwd, *cwd.parents) if (p / '.codex-project-instructions').is_file()); sys.path.insert(0, str(root / '.codex/scripts')); from load_glob_rules import main; sys.exit(main())\"",
             "timeout": 10,
             "additionalContextLimit": 16000,
             "statusMessage": "Подбираю правила по путям"
@@ -48,6 +51,32 @@
             "command": "if command -v rtk >/dev/null 2>&1; then exec rtk hook codex; fi",
             "timeout": 10,
             "statusMessage": "Сокращаю вывод команд через RTK"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__codex_app__create_thread$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "project_dir=\"$PWD\"; while [ ! -f \"$project_dir/.codex-project-instructions\" ] && [ \"$project_dir\" != / ]; do project_dir=\"$(dirname \"$project_dir\")\"; done; python3 -B \"$project_dir/.codex/scripts/created_thread_rules.py\"",
+            "commandWindows": "python -I -B -X utf8 -c \"import sys; from pathlib import Path; cwd = Path.cwd(); root = next(p for p in (cwd, *cwd.parents) if (p / '.codex-project-instructions').is_file()); sys.path.insert(0, str(root / '.codex/scripts')); from created_thread_rules import main; sys.exit(main())\"",
+            "timeout": 10,
+            "statusMessage": "Передаю правила файлов в новый чат"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^mcp__codex_app__list_projects$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "project_dir=\"$PWD\"; while [ ! -f \"$project_dir/.codex-project-instructions\" ] && [ \"$project_dir\" != / ]; do project_dir=\"$(dirname \"$project_dir\")\"; done; python3 -B \"$project_dir/.codex/scripts/created_thread_rules.py\"",
+            "commandWindows": "python -I -B -X utf8 -c \"import sys; from pathlib import Path; cwd = Path.cwd(); root = next(p for p in (cwd, *cwd.parents) if (p / '.codex-project-instructions').is_file()); sys.path.insert(0, str(root / '.codex/scripts')); from created_thread_rules import main; sys.exit(main())\"",
+            "timeout": 10,
+            "statusMessage": "Проверяю каталог проекта для нового чата"
           }
         ]
       }

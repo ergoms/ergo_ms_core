@@ -54,7 +54,7 @@ def referenced_paths(event):
                 break
 
 
-def matching_sections(event):
+def matching_sections(event, *, modules_only=False):
     paths = set(referenced_paths(event))
     if not paths:
         return
@@ -64,8 +64,11 @@ def matching_sections(event):
     else:
         _, fresh = plan()
         rules = json.loads(fresh[GLOBS])
-    for rule in rules:
+    # Send module rules before shared rules when the first batch is size-limited.
+    for rule in sorted(rules, key=lambda rule: not rule["module"]):
         module = rule["module"]
+        if modules_only and not module:
+            continue
         if not any(
             (not module or path.startswith(f"modules/{module}/"))
             and any(match_glob(path, glob) for glob in rule["globs"])
