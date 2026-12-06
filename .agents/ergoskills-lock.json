@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "source_repository": "https://github.com/ergoms/ergoskills",
+  "source_revision": "24fb5cc09d472b31792c0825ed2f45a42c6a2e2d",
+  "bundle_version": "0.1.0",
+  "core_api_version": "0.1.0",
+  "skills": [
+    {
+      "id": "ergoskills.core",
+      "name": "ergoskills-router",
+      "version": "0.1.0",
+      "entrypoint": "skills/ergoskills-router/SKILL.md"
+    },
+    {
+      "id": "ergoskills.engineering",
+      "name": "ergoskills-engineering",
+      "version": "0.1.0",
+      "entrypoint": "skills/ergoskills-engineering/SKILL.md"
+    },
+    {
+      "id": "ergoskills.science.scientific-writing",
+      "name": "soviet-scientific-writing",
+      "version": "4.2.2",
+      "entrypoint": "skills/soviet-scientific-writing/SKILL.md"
+    }
+  ],
+  "files": [
+    {
+      "path": "skills/ergoskills-engineering/LICENSE",
+      "sha256": "5be524eee6340fc064a5b34bdef2dbf2cd47c739e08abf92ad387561331709d3"
+    },
+    {
+      "path": "skills/ergoskills-engineering/SKILL.md",
+      "sha256": "51fa82e25ba823c28dcfcdd1fae9cd9542e7a278d97cd3ac63eb8266204dd904"
+    },
+    {
+      "path": "skills/ergoskills-engineering/references/delivery.md",
+      "sha256": "76155212a2052117a90cdb9477b2decba7ba1a1fd739e53f8f5fe273c025f807"
+    },
+    {
+      "path": "skills/ergoskills-engineering/references/diagnosis.md",
+      "sha256": "0d3f339dfb119ba1c4721374cc98b7c8c6aeaec09ea68d333ffa22613fe1a87c"
+    },
+    {
+      "path": "skills/ergoskills-router/LICENSE",
+      "sha256": "5be524eee6340fc064a5b34bdef2dbf2cd47c739e08abf92ad387561331709d3"
+    },
+    {
+      "path": "skills/ergoskills-router/SKILL.md",
+      "sha256": "dc08d3e21903b1714f18d70383c9dcef0e46c908e360a26bb5a8262e2415de5f"
+    },
+    {
+      "path": "skills/ergoskills-router/ergoskills/_schemas.py",
+      "sha256": "aa2d508820bbc6478fc06e5de85ae917e832f779a18bd698b87d793ad1f65d38"
+    },
+    {
+      "path": "skills/ergoskills-router/ergoskills/evidence.py",
+      "sha256": "654a7eb1560fb9adf3af3578aa9fdd778a2967063e2d28283f389f6404b702cd"
+    },
+    {
+      "path": "skills/ergoskills-router/ergoskills/state.py",
+      "sha256": "3003e7ff6fb5c3a0974e5ebb7c03e3ec2ac78c1585ef1a27ebbbbab3f1e4db17"
+    },
+    {
+      "path": "skills/ergoskills-router/references/resumption.md",
+      "sha256": "46b7f06f1ed30b920e2e90e47feaae88ffc05dc6dbf4b6413f939d0c122a3eea"
+    },
+    {
+      "path": "skills/ergoskills-router/references/routing-and-gates.md",
+      "sha256": "bfe59a0212b108ad742c9147d35ad692c625ff34a5fa4181b133032f60e607ba"
+    },
+    {
+      "path": "skills/ergoskills-router/requirements.txt",
+      "sha256": "049669dc0fcf196feb95060b0fdcb6b191f188213fbf73289babdf83ccb1ed6e"
+    },
+    {
+      "path": "skills/ergoskills-router/schemas/ergoskills/evidence.schema.json",
+      "sha256": "5437b3b61defbd7ca50d62195df029a7ff88d7b97c9328b2baaa89f843ef6849"
+    },
+    {
+      "path": "skills/ergoskills-router/schemas/ergoskills/task-state.schema.json",
+      "sha256": "4f074bdec2f8d8418aa12ce8d34b3b7315ecf71fa7f190dde426eb01db8330a0"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/LICENSE",
+      "sha256": "5be524eee6340fc064a5b34bdef2dbf2cd47c739e08abf92ad387561331709d3"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/SKILL.md",
+      "sha256": "b5e2629a03b615b6a28967d299995ff308bc15a0aaa4fe9af0ee310daa29cf64"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/claims.yaml",
+      "sha256": "f5f776399bb96b616bda84dc204b0773e8739cb5b51542cf972cbd1dd54425d4"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/docs/CLAIMS_VALIDATION.md",
+      "sha256": "0a8b932c227f6ca77721d615877e9305e64550866e3e7e1c6c12897803543750"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/examples/research-state-template.md",
+      "sha256": "712813cb02979d097e165c7c126c04811e5557ff8eb683a1f7b7d15b28e545df"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/claims.md",
+      "sha256": "52674876540c62e1489c665b7ed7f0db3674bb20b8de7a1f6ebdc5d1e1b4ab79"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/computational.md",
+      "sha256": "40b1664596678913f3352edb51eb3b79cf646e8fbf7576407ec3d1f49357c88b"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/concepts.md",
+      "sha256": "1532178474633f69d65664c9ddb4558d789c8e7334cba236c31c4c34c96d481d"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/core.md",
+      "sha256": "3172a2b3235ffcaa35c5eeda96c5911c9bf98962e6d8eb2562e35ebc3ce86067"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/diagnostics.md",
+      "sha256": "e54c000581ce333c5619d4104be39054d5e0fada5d4f93cc08aebe10ba7a3780"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/dissertation.md",
+      "sha256": "9d44b783e5c433075abb9806204f8a665eac74a8a68421e5b6c410d82034c505"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/educational.md",
+      "sha256": "44c6d9e74ade4bd6a03fd927ad75f2cb73b9792ef878b23b43bf6a65f3ce439b"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/engineering.md",
+      "sha256": "4003642b3bc0007f33ff61bc1cd43c9131a2211e00d1e42b805e916a8678cf5c"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/evidence.md",
+      "sha256": "cdf464690bc736d79544e07e534ac9b06c777edbdc503b2e414ec36dfafb02af"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/experimental.md",
+      "sha256": "90cdcfdf51c1f5357f3d6ee01dbf598b2c3ef120b096997f53906c304c215fef"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/interdisciplinary.md",
+      "sha256": "f7be9404ad693047b14c6023a98edb4b2d1c2b8092114a045fbdd2a49c14cc7d"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/materials.md",
+      "sha256": "a4388e18db5e67eaab668f0571afe3a4089fb333c64303e8ffe9f7f88926f56d"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/mathematical.md",
+      "sha256": "86d2413acd6fb2d1e4ea145efc818c03552d34198cbc71d97a99d16c7caf7bc2"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/methodological.md",
+      "sha256": "132febccef0d0714903085fcfd2bcc7871c888fadfc624132a4c3b1e782cdb1c"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/ml_ds.md",
+      "sha256": "e3d5b7eb2161962a3f1f7fa3feebfa858ad04af3985e611ce4f588367475d39d"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/orchestrator.md",
+      "sha256": "c1bd870b405eb056f45d1d2d9bbdc247a21e878c1bebe92f5bf910eff4599693"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/report.md",
+      "sha256": "d9293d3ef9f8d101e56d59bfc10e1dc21d18f76028a92d367ad3f45ad716cd7a"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/review.md",
+      "sha256": "62651ed4361575a44059be0549ee0ee70c7a77b342e2a26162ae9db7091295d0"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/reviewer.md",
+      "sha256": "774aa100830c13bae363d1495df3a2c5d5412b52c1812fbfab331ff4cf25f886"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/sources.md",
+      "sha256": "50d11fb30133411b54cec8cdf68d506b18823e8cd03e22851ff4fc82f8c8a323"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/statistics.md",
+      "sha256": "17036cd8c8d38569ae3cd39c20667b2a16aa32b644fe59a67f02bb7860b54215"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/style.md",
+      "sha256": "1332a248cf660c562a8a112d12c4bb4db347c356a7b0d9e5a3676d781049ea1b"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/system_design.md",
+      "sha256": "7a4e95d96a095717466206cd0be64dcc6114fcea690e249f6af4f27076e72bfe"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/modules/templates.md",
+      "sha256": "4b78034cc1e22931e17abbfc743a917d7330700aca578d968a678b562d434c71"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/requirements.txt",
+      "sha256": "049669dc0fcf196feb95060b0fdcb6b191f188213fbf73289babdf83ccb1ed6e"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/schemas/claims.schema.json",
+      "sha256": "e99283fc8f9a6a6d08bb7c0d39e6fac02f2d0f307a6e837dcbb349a8a254fdd0"
+    },
+    {
+      "path": "skills/soviet-scientific-writing/scripts/validate_claims.py",
+      "sha256": "4da2e92408e7fc8f22902aa6e6fb51246a02f081eeea60c4b0d0dcd883552e7a"
+    }
+  ]
+}

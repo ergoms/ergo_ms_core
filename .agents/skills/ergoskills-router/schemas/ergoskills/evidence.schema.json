@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ErgoSkills evidence record v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "depends_on",
+    "criterion",
+    "status",
+    "current",
+    "source_ref",
+    "versions",
+    "requirement_id",
+    "decision_ref",
+    "change_ref",
+    "method",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "criterion": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "status": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "BLOCKED",
+        "NOT_RUN",
+        "NOT_APPLICABLE"
+      ]
+    },
+    "current": {
+      "type": "boolean"
+    },
+    "source_ref": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "minProperties": 1
+    },
+    "requirement_id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "decision_ref": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "change_ref": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "method": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "applicability_reason": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  },
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "status": {
+        "const": "NOT_APPLICABLE"
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "then": {
+    "required": [
+      "applicability_reason"
+    ]
+  }
+}

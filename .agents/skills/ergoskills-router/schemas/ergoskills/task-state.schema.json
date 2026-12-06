@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ErgoSkills task state v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "task_id",
+    "revision",
+    "goal",
+    "stage",
+    "depth",
+    "source_revisions",
+    "artifact_revisions",
+    "open_items",
+    "authorization_refs",
+    "next_step"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "task_id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "goal": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "stage": {
+      "enum": [
+        "Intake",
+        "Discovery",
+        "Design",
+        "Planning",
+        "Execution",
+        "Verification",
+        "Delivery"
+      ]
+    },
+    "depth": {
+      "enum": [
+        "FAST",
+        "STANDARD",
+        "DEEP",
+        "CRITICAL"
+      ]
+    },
+    "source_revisions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "artifact_revisions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "open_items": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "authorization_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true,
+      "description": "References for an authorization recheck when resuming the task."
+    },
+    "next_step": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "pending_approvals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false
+}

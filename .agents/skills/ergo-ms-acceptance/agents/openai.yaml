@@ -1,0 +1,3 @@
+interface:
+  display_name: "Приёмка изменений ERGO MS"
+  short_description: "Подбирает проверки и фиксирует результаты по окружениям"

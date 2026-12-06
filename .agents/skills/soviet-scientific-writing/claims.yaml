@@ -1,0 +1,212 @@
+version: 1
+project:
+  title: "Example Scientific Project"
+  description: "Synthetic claim registry example for scientific traceability; not measured research data."
+  default_language: "ru"
+  rigor_level: "LEVEL_2"
+
+claim_types:
+  - FACT
+  - DEFINITION
+  - ASSUMPTION
+  - HYPOTHESIS
+  - RESULT
+  - INTERPRETATION
+  - CAUSAL
+  - COMPARISON
+  - GENERALIZATION
+  - NOVELTY
+  - LIMITATION
+  - RECOMMENDATION
+
+statuses:
+  - SUPPORTED
+  - PARTIALLY_SUPPORTED
+  - UNSUPPORTED
+  - CONFLICTING
+  - PENDING_VERIFICATION
+
+evidence_levels:
+  E0: "Assertion or unsupported opinion"
+  E1: "Theoretical rationale"
+  E2: "Single observation or experiment"
+  E3: "Repeated experiment or consistent multi-case evidence"
+  E4: "Statistically robust result"
+  E5: "Independent verification or replication"
+  NOT_APPLICABLE: "The empirical evidence scale does not apply; explain the justification in claim notes."
+
+entities:
+  tasks:
+    - id: TASK-01
+      statement: "Evaluate whether the proposed method improves classification quality."
+
+  results:
+    - id: RES-001
+      statement: "The proposed method achieved macro-F1 = 0.842."
+      evidence:
+        - EXP-01
+        - TAB-01
+
+  experiments:
+    - id: EXP-01
+      description: "Five independent training runs using the same train/validation/test protocol."
+      repetitions: 5
+      dataset: "Dataset A"
+      notes:
+        - "Seed values should be recorded in the final manuscript."
+
+  conclusions:
+    - id: CONCLUSION-01
+      statement: "The reported comparison suggests an advantage over the selected baseline under the evaluated conditions; statistical validation remains pending."
+
+  novelty:
+    - id: NOV-01
+      statement: "The method introduces dynamic component X absent from the compared baseline."
+      status: "PENDING_VERIFICATION"
+
+  evidence:
+    - id: TAB-01
+      kind: TABLE
+      description: "Table containing baseline and proposed-method evaluation metrics."
+      manuscript_location: "Table 1"
+
+claims:
+  - id: CLM-001
+    statement: "The proposed method achieved a higher macro-F1 score than the baseline under the evaluated protocol."
+    type: COMPARISON
+    status: PARTIALLY_SUPPORTED
+    evidence_level: E3
+
+    evidence:
+      - RES-001
+      - EXP-01
+      - TAB-01
+
+    sources: []
+
+    scope:
+      dataset: "Dataset A"
+      population: null
+      conditions:
+        - "Fixed train/validation/test split"
+        - "Five independent training runs"
+      parameter_range: null
+
+    limitations:
+      - "Statistical validation is pending; the comparison does not establish a statistically validated advantage."
+      - "The result has not been validated on an external dataset."
+      - "Generalization beyond Dataset A is not established."
+
+    manuscript_locations:
+      - "Results §4.2"
+      - "Discussion §5.1"
+
+    task_ids:
+      - TASK-01
+
+    result_ids:
+      - RES-001
+
+    novelty_ids: []
+
+    defended_proposition_ids: []
+
+    supports:
+      - CONCLUSION-01
+
+    depends_on:
+      - RES-001
+
+    allowed_in_conclusions: true
+
+    confidence: medium
+
+    statistical_validation:
+      status: PENDING
+      unit_of_analysis: null
+      sample_size: null
+      effect_size: null
+      uncertainty: null
+      test: null
+      p_value: null
+      confidence_interval: null
+      multiple_testing_control: null
+      issues: []
+
+    review_status:
+      methodology: accepted
+      statistics: pending
+      sources: not_applicable
+
+    notes:
+      - "Do not rewrite this claim as universal superiority."
+
+  - id: CLM-002
+    statement: "The proposed method generalizes better to unseen datasets."
+    type: GENERALIZATION
+    status: UNSUPPORTED
+    evidence_level: E0
+
+    evidence: []
+    sources: []
+
+    scope:
+      dataset: "Dataset A only"
+      population: null
+      conditions: []
+      parameter_range: null
+
+    limitations:
+      - "No external dataset was evaluated."
+
+    manuscript_locations:
+      - "Draft conclusion"
+
+    task_ids: []
+    result_ids: []
+    novelty_ids: []
+    defended_proposition_ids: []
+
+    supports: []
+    depends_on: []
+
+    allowed_in_conclusions: false
+
+    confidence: low
+
+    review_status:
+      methodology: rejected
+      statistics: rejected
+      sources: not_applicable
+
+    notes:
+      - "Requires external validation before promotion to a supported generalization."
+
+validation_rules:
+  - id: RULE-01
+    description: "Claims with status UNSUPPORTED must not be used in conclusions."
+  - id: RULE-02
+    description: "CAUSAL claims require explicit causal evidence or must be downgraded."
+  - id: RULE-03
+    description: "NOVELTY claims must link to prior-art comparison."
+  - id: RULE-04
+    description: "GENERALIZATION claims must state tested and target domains."
+  - id: RULE-05
+    description: "Every conclusion should be supported by at least one claim."
+  - id: RULE-06
+    description: "Every claim marked SUPPORTED must reference evidence or an external source."
+
+  - id: RULE-07
+    description: "Claims with status UNSUPPORTED, CONFLICTING, or PENDING_VERIFICATION must have allowed_in_conclusions=false and must not support conclusion entities."
+  - id: RULE-08
+    description: "Every ID referenced from evidence, depends_on, supports, task_ids, result_ids, novelty_ids, or defended_proposition_ids must resolve to a declared entity or claim where applicable."
+  - id: RULE-09
+    description: "All entity and claim IDs must be unique across the registry."
+
+
+statistical_validation_statuses:
+  - VALIDATED
+  - PARTIAL
+  - INVALID
+  - NOT_APPLICABLE
+  - PENDING

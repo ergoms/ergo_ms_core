@@ -1,0 +1,6 @@
+# Сохраняет байты сборки ErgoSkills для проверки SHA-256 в любой рабочей копии.
+ergoskills-router/** -text whitespace=cr-at-eol
+ergoskills-engineering/** -text whitespace=cr-at-eol
+soviet-scientific-writing/** -text whitespace=cr-at-eol
+# Markdown использует два пробела для переноса строки.
+soviet-scientific-writing/**/*.md whitespace=cr-at-eol,-blank-at-eol

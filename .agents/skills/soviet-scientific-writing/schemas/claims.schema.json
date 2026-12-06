@@ -1,0 +1,636 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/soviet-scientific-writing/claims.schema.json",
+  "title": "Soviet Scientific Writing Claim Registry",
+  "description": "Structural schema for claims.yaml. Cross-reference integrity and scientific semantic constraints are enforced by scripts/validate_claims.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "project",
+    "claim_types",
+    "statuses",
+    "evidence_levels",
+    "entities",
+    "claims",
+    "validation_rules"
+  ],
+  "properties": {
+    "version": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "title",
+        "rigor_level"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rigor_level": {
+          "enum": [
+            "LEVEL_1",
+            "LEVEL_2",
+            "LEVEL_3",
+            "LEVEL_4"
+          ]
+        }
+      }
+    },
+    "claim_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "FACT",
+          "DEFINITION",
+          "ASSUMPTION",
+          "HYPOTHESIS",
+          "RESULT",
+          "INTERPRETATION",
+          "CAUSAL",
+          "COMPARISON",
+          "GENERALIZATION",
+          "NOVELTY",
+          "LIMITATION",
+          "RECOMMENDATION"
+        ]
+      }
+    },
+    "statuses": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "SUPPORTED",
+          "PARTIALLY_SUPPORTED",
+          "UNSUPPORTED",
+          "CONFLICTING",
+          "PENDING_VERIFICATION"
+        ]
+      }
+    },
+    "evidence_levels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "E0",
+        "E1",
+        "E2",
+        "E3",
+        "E4",
+        "E5"
+      ],
+      "properties": {
+        "E0": {
+          "type": "string",
+          "minLength": 1
+        },
+        "E1": {
+          "type": "string",
+          "minLength": 1
+        },
+        "E2": {
+          "type": "string",
+          "minLength": 1
+        },
+        "E3": {
+          "type": "string",
+          "minLength": 1
+        },
+        "E4": {
+          "type": "string",
+          "minLength": 1
+        },
+        "E5": {
+          "type": "string",
+          "minLength": 1
+        },
+        "NOT_APPLICABLE": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "entities": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "tasks",
+        "results",
+        "experiments",
+        "conclusions",
+        "novelty"
+      ],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/basicEntity"
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resultEntity"
+          }
+        },
+        "experiments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/experimentEntity"
+          }
+        },
+        "conclusions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/basicEntity"
+          }
+        },
+        "novelty": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/noveltyEntity"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceEntity"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceEntity"
+          }
+        },
+        "defended_propositions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/basicEntity"
+          }
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/claim"
+      }
+    },
+    "validation_rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "id",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "statistical_validation_statuses": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "VALIDATED",
+          "PARTIAL",
+          "INVALID",
+          "NOT_APPLICABLE",
+          "PENDING"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "idString": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*-[A-Z0-9][A-Z0-9_-]*$"
+    },
+    "stringArray": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "basicEntity": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "statement"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "resultEntity": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "statement",
+        "evidence"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "$ref": "#/$defs/stringArray"
+        }
+      }
+    },
+    "experimentEntity": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repetitions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "dataset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "noveltyEntity": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "statement",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "SUPPORTED",
+            "PARTIALLY_SUPPORTED",
+            "UNSUPPORTED",
+            "CONFLICTING",
+            "PENDING_VERIFICATION"
+          ]
+        }
+      }
+    },
+    "evidenceEntity": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "kind",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString"
+        },
+        "kind": {
+          "enum": [
+            "TABLE",
+            "FIGURE",
+            "DATASET",
+            "MEASUREMENT",
+            "CALCULATION",
+            "PROOF",
+            "BENCHMARK",
+            "LOG",
+            "APPENDIX",
+            "OTHER"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manuscript_location": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "sourceEntity": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString"
+        },
+        "citation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doi": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": true,
+      "minProperties": 1
+    },
+    "statisticalValidation": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "status",
+        "issues"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "VALIDATED",
+            "PARTIAL",
+            "INVALID",
+            "NOT_APPLICABLE",
+            "PENDING"
+          ]
+        },
+        "unit_of_analysis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sample_size": {
+          "type": [
+            "integer",
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "effect_size": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "uncertainty": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "test": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "p_value": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confidence_interval": {
+          "oneOf": [
+            {
+              "type": "array"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "multiple_testing_control": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "statement",
+        "type",
+        "status",
+        "evidence_level",
+        "evidence",
+        "sources",
+        "scope",
+        "limitations",
+        "manuscript_locations",
+        "supports",
+        "depends_on",
+        "allowed_in_conclusions"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "FACT",
+            "DEFINITION",
+            "ASSUMPTION",
+            "HYPOTHESIS",
+            "RESULT",
+            "INTERPRETATION",
+            "CAUSAL",
+            "COMPARISON",
+            "GENERALIZATION",
+            "NOVELTY",
+            "LIMITATION",
+            "RECOMMENDATION"
+          ]
+        },
+        "status": {
+          "enum": [
+            "SUPPORTED",
+            "PARTIALLY_SUPPORTED",
+            "UNSUPPORTED",
+            "CONFLICTING",
+            "PENDING_VERIFICATION"
+          ]
+        },
+        "evidence_level": {
+          "enum": [
+            "E0",
+            "E1",
+            "E2",
+            "E3",
+            "E4",
+            "E5",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "sources": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "manuscript_locations": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "supports": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "depends_on": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "allowed_in_conclusions": {
+          "type": "boolean"
+        },
+        "task_ids": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "result_ids": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "novelty_ids": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "defended_proposition_ids": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "statistical_validation": {
+          "$ref": "#/$defs/statisticalValidation"
+        },
+        "review_status": {
+          "type": "object"
+        },
+        "notes": {
+          "$ref": "#/$defs/stringArray"
+        }
+      }
+    }
+  }
+}
