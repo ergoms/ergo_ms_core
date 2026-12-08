@@ -2,5 +2,5 @@
     "permissions": {
       "allow": ["Bash(claude:*)"]
     }
-  }
+}
   

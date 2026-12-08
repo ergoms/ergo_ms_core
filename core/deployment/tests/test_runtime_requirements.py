@@ -151,7 +151,10 @@ class RuntimeRequirementsTests(unittest.TestCase):
         with patch('lifecycle.host.ops.venv_exists', return_value=False):
             self.assertFalse(RuntimeRequirementsStep().run(ctx).ok)
         ctx.runtime = 'docker'
-        with patch('lifecycle.docker.ops.run_api_oneoff', return_value=7) as run:
+        with (
+            patch('lifecycle.host.ops.venv_exists', return_value=True),
+            patch('lifecycle.docker.ops.run_api_oneoff', return_value=7) as run,
+        ):
             self.assertEqual(RuntimeRequirementsStep().run(ctx).exit_code, 7)
         self.assertIn('packages/cli.py --root /app install-required', run.call_args.args[0])
 

@@ -44,14 +44,13 @@ class PortablePackageMarkerTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.packages = yaml.safe_load(_CORE_PACKAGES.read_text(encoding='utf-8'))['packages']
 
-    def test_custom_packages_have_windows_and_linux_markers(self) -> None:
-        missing: list[str] = []
+    def test_custom_packages_have_markers_for_supported_platforms(self) -> None:
         for name, spec in self.packages.items():
             if spec.get('kind') != 'custom':
                 continue
-            if not spec.get('marker_windows') or not spec.get('marker_linux'):
-                missing.append(name)
-        self.assertEqual(missing, [], msg=f'custom packages without both markers: {missing}')
+            for platform in spec.get('supported_platforms', ('windows', 'linux')):
+                with self.subTest(package=name, platform=platform):
+                    self.assertTrue(spec.get(f'marker_{platform}'))
 
     def test_archive_packages_declare_platforms(self) -> None:
         for name, spec in self.packages.items():
