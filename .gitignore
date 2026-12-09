@@ -126,6 +126,8 @@ core/client/dist/
 # из modules/<имя>/.cursor/rules при каждом старте сессии; источник живёт в репозитории модуля
 .claude/rules/modules/
 .claude/rules/local/
+/.claude/rule-index/modules.md
+/.claude/rule-index/local.md
 # MCP для Claude Code: абсолютные пути этой машины, собирает .cursor/mcp_sync.py claude
 .mcp.json
 # Codex собирает копии правил и оглавление при старте сессии

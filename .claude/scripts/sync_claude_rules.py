@@ -8,11 +8,9 @@
 .claude/rules/modules/ не коммитится, его пересобирает хук SessionStart.
 - с globs — копия с полем paths, грузится при работе с подходящими файлами;
 - с alwaysApply: true — копия без paths, грузится в каждой сессии.
-Правила без globs и без alwaysApply Cursor подключает по описанию. Их текст не
-копируется: в .claude/rules/rules-index.md (и modules/rules-index.md для модулей)
-лежит оглавление с описанием и путём, его Claude Code видит в каждой сессии.
-*.local.mdc (личные файлы, не коммитятся) попадают в .claude/rules/local/rules-index.md,
-этот каталог тоже не в git.
+Правила без globs и без alwaysApply Cursor подключает по описанию. Claude Code
+ищет эти правила в оглавлениях .claude/rule-index/, которые не входят в автозагрузку.
+Оглавления модулей и личных файлов *.local.mdc не коммитятся.
 Импорты @...mdc из CLAUDE.md не используются: Claude Code не раскрывает .mdc.
 
 Использование:
@@ -32,9 +30,10 @@ SRC = ROOT / ".cursor" / "rules"
 DST = ROOT / ".claude" / "rules"
 MODULES = ROOT / "modules"
 MODULES_DST = DST / "modules"
-INDEX = DST / "rules-index.md"
-MODULES_INDEX = MODULES_DST / "rules-index.md"
-LOCAL_INDEX = DST / "local" / "rules-index.md"
+INDEX_DIR = DST.parent / "rule-index"
+INDEX = INDEX_DIR / "core.md"
+MODULES_INDEX = INDEX_DIR / "modules.md"
+LOCAL_INDEX = INDEX_DIR / "local.md"
 MARK = "<!-- Сгенерировано .claude/scripts/sync_claude_rules.py из .cursor/rules. Не редактировать. -->"
 LINK = re.compile(r"\]\(([^)\s#]+)(#[^)\s]*)?\)")
 
@@ -133,9 +132,8 @@ def plan():
 
 
 def generated_files():
-    if not DST.exists():
-        return []
-    return [p for p in DST.rglob("*.md") if MARK in p.read_text(encoding="utf-8")]
+    candidates = [*DST.rglob("*.md"), INDEX, MODULES_INDEX, LOCAL_INDEX]
+    return [p for p in candidates if p.is_file() and MARK in p.read_text(encoding="utf-8")]
 
 
 def drop_empty_dirs():
