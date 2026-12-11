@@ -2,7 +2,7 @@
 
 # Правила проекта для Codex
 
-Перед работой сверься с [оглавлением правил](rules/rules-index.md). Хуки Codex подключают правила с `globs` по явным путям в запросах и вызовах инструментов. Если путь обнаружен впервые в `apply_patch`, хук откладывает правку до подгрузки правил. Открой правило из оглавления, если оно подходит по описанию или путь не распознан. Если оглавления ещё нет, создай копии и оглавление командой `python3 -B .codex/scripts/sync_codex_rules.py --runtime-only` из корня проекта.
+Перед работой сверься с [оглавлением правил в репозитории](rules-index.md). Хуки Codex подключают правила с `globs` по явным путям в запросах и вызовах инструментов. Если путь обнаружен впервые в `apply_patch`, хук откладывает правку до подгрузки правил. Открой исходное правило из оглавления, если оно подходит по описанию или путь не распознан. После запуска хуков доступно и [подробное оглавление рабочей копии](rules/rules-index.md).
 
 При работе в модуле также прочитай его `AGENTS.md`, если он есть. Перед подготовкой сообщения коммита прочитай [`.cursorrules`](../.cursorrules).
 
@@ -10,7 +10,7 @@
 
 Меняй правила в исходных `.mdc` и пересобирай их командой `python3 -B .codex/scripts/sync_codex_rules.py`. При старте сессии Codex обновляет копии и оглавление через хук `SessionStart`.
 
-[Копия правила](rules/chat-style.md)
+[Исходное правило](../.cursor/rules/chat-style.mdc)
 
 # Тон ответов в чате
 
@@ -27,7 +27,7 @@
 Хорошо: Теперь у обычного пользователя и у администратора разные лимиты частоты загрузок. Для /upload/ nginx берёт более широкий лимит администратора.
 ```
 
-[Копия правила](rules/clarifying-questions.md)
+[Исходное правило](../.cursor/rules/clarifying-questions.mdc)
 
 # Уточняющие вопросы
 
@@ -39,7 +39,7 @@
 
 Исключение по безопасности молча не делай — см. [`security.mdc`](../.cursor/rules/security.mdc).
 
-[Копия правила](rules/code.md)
+[Исходное правило](../.cursor/rules/code.mdc)
 
 # Общие правила кода
 
@@ -51,7 +51,7 @@
 - `request.user` в сериализаторе бери через `SwaggerSafeSerializerMixin.get_safe_user()`. Новый ViewSet — `BaseModelViewSet`, фильтр выборки в `get_queryset` или `owner_field`.
 - Комментарий объясняет «почему». Подробности API — [`api_code.mdc`](../.cursor/rules/api_code.mdc).
 
-[Копия правила](rules/core-module-isolation.md)
+[Исходное правило](../.cursor/rules/core-module-isolation.mdc)
 
 # Изоляция ядра от модулей
 
@@ -72,7 +72,7 @@ from modules.<name>.api.models import SomeEntity
 
 Новая связь ядро↔модуль начинается с константы в каталоге. Доменный loader модуля живёт в `modules/<name>/`.
 
-[Копия правила](rules/docs.md)
+[Исходное правило](../.cursor/rules/docs.mdc)
 
 # Документирование в репозитории
 
@@ -82,7 +82,7 @@ from modules.<name>.api.models import SomeEntity
 
 Людям — [`.docs/`](../.docs/). Агенту — `.cursor/rules/`. Коммит — [`.cursorrules`](../.cursorrules) и [`git-commits.mdc`](../.cursor/rules/git-commits.mdc). Стиль — [`writing-docs-and-rules.mdc`](../.cursor/rules/writing-docs-and-rules.mdc) и [`docs-prose.mdc`](../.cursor/rules/docs-prose.mdc). При правке онбординга или безопасности сверь [`core/.github`](../core/.github/).
 
-[Копия правила](rules/git-commits.md)
+[Исходное правило](../.cursor/rules/git-commits.mdc)
 
 # Куда коммитить
 
@@ -92,7 +92,7 @@ from modules.<name>.api.models import SomeEntity
 
 Два репозитория — два коммита. Указатель submodule (`git add core/client`, `git add modules/<name>`) обновляй только если пользователь просит закрепить SHA. Не смешивай в одном коммите обёртки её файлы и смену SHA. Не обновляй указатель следом за коммитом в submodule.
 
-[Копия правила](rules/no-direct-manage-py.md)
+[Исходное правило](../.cursor/rules/no-direct-manage-py.mdc)
 
 # Команды — только через ergoms
 
@@ -112,7 +112,7 @@ from modules.<name>.api.models import SomeEntity
 
 Одно окружение: portable CPython в `virtual_env/packages/python/`, venv в `virtual_env/python/` (`bin/python` на Linux, `Scripts/python.exe` на Windows). Node — `virtual_env/packages/nodejs/`, npm workspace — `virtual_env/npm/` ([`npm-workspace.mdc`](../.cursor/rules/npm-workspace.mdc)). Не создавай `.venv`, не ставь пакеты мимо ergoms и не удаляй `virtual_env/` целиком. Если Python не найден: `ergoms install-python`, затем `ergoms python-install`. Подробности путей — [`virtual-env.mdc`](../.cursor/rules/virtual-env.mdc).
 
-[Копия правила](rules/no-host-fingerprint.md)
+[Исходное правило](../.cursor/rules/no-host-fingerprint.mdc)
 
 # Без отпечатка хоста в репозитории
 
@@ -125,7 +125,7 @@ from modules.<name>.api.models import SomeEntity
 # GOOD: устройство inference — cpu | cuda | auto; large тяжелее base
 ```
 
-[Копия правила](rules/security.md)
+[Исходное правило](../.cursor/rules/security.mdc)
 
 # Безопасность ERGO MS
 
@@ -140,7 +140,7 @@ from modules.<name>.api.models import SomeEntity
 - Prod: `DEBUG=False`, cookies HttpOnly, Secure и SameSite, без sourcemap.
 - Железо хоста в git не пиши — [`no-host-fingerprint.mdc`](../.cursor/rules/no-host-fingerprint.mdc). Исключение по безопасности молча не делай.
 
-[Копия правила](rules/struct.md)
+[Исходное правило](../.cursor/rules/struct.mdc)
 
 # Архитектура ERGO MS
 
