@@ -13,7 +13,7 @@ const CORE_CLIENT_WORKSPACE = '../../core/client'
 const ALLOWED_ERGO_MS_PACKAGES = new Set(['@ergo-ms/core-client'])
 
 function isModuleWorkspaceKey(key) {
-  return key.includes('modules/') || key.includes('modules\\')
+  return /(^|[\\/])modules[\\/]/.test(key)
 }
 
 function isModuleErgoMsNodeModulesKey(key) {
@@ -33,7 +33,7 @@ function shouldDropPackageEntry(key, value) {
     return true
   }
   if (value && typeof value === 'object' && typeof value.resolved === 'string') {
-    if (value.resolved.includes('modules/') || value.resolved.includes('modules\\')) {
+    if (isModuleWorkspaceKey(value.resolved)) {
       return true
     }
   }
@@ -64,7 +64,7 @@ export function sanitizePackageLockData(lockData) {
   if (cleaned[''] && typeof cleaned[''] === 'object') {
     const workspaces = cleaned[''].workspaces ?? []
     cleaned[''].workspaces = workspaces.filter(
-      (workspace) => !String(workspace).includes('modules/'),
+      (workspace) => !isModuleWorkspaceKey(workspace),
     )
     if (!cleaned[''].workspaces.some(isCoreClientWorkspace)) {
       cleaned[''].workspaces = [CORE_CLIENT_WORKSPACE, ...cleaned[''].workspaces]

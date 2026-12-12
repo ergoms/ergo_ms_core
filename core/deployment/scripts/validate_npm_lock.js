@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const NPM_ROOT = path.join(ROOT, 'virtual_env', 'npm')
-const LOCK_PATH = path.join(NPM_ROOT, 'package-lock.json')
+const LOCK_PATH = process.argv[2] || path.join(NPM_ROOT, 'package-lock.json')
 const PACKAGE_JSON_PATH = path.join(NPM_ROOT, 'package.json')
 const MODULES_ROOT = path.join(ROOT, 'modules')
 
@@ -147,10 +147,14 @@ function main() {
   const lockContent = fs.readFileSync(LOCK_PATH, 'utf8')
   const lockData = readJson(LOCK_PATH)
   const errors = []
+  const missing = [...rootDeps].filter((dep) => !lockData.packages?.[`node_modules/${dep}`]?.version)
+  if (missing.length) {
+    errors.push(`нет записей прямых зависимостей ядра: ${missing.join(', ')}`)
+  }
 
   const rootWorkspaces = lockData.packages?.['']?.workspaces ?? []
   const leakedWorkspaces = rootWorkspaces.filter(
-    (workspace) => workspace.includes('modules/') || workspace.includes('modules\\'),
+    (workspace) => /(^|[\\/])modules[\\/]/.test(workspace),
   )
   if (leakedWorkspaces.length > 0) {
     errors.push(`в lock workspaces содержат модули: ${leakedWorkspaces.join(', ')}`)
@@ -173,7 +177,7 @@ function main() {
   }
 
   if (errors.length > 0) {
-    console.error('[lock-check] package-lock.json содержит утечки модулей:')
+    console.error('[lock-check] Ошибки package-lock.json:')
     for (const error of errors) {
       console.error(`  - ${error}`)
     }

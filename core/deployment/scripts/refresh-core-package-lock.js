@@ -1,6 +1,6 @@
 /**
  * Пересобирает package-lock.json только для ядра (virtual_env/npm + core/client).
- * Workspaces модулей временно убираются, чтобы lock не содержал modules.
+ * Проверяет новый lock в отдельном каталоге до замены рабочего файла.
  */
 
 import fs from 'node:fs'
@@ -16,90 +16,44 @@ const PACKAGE_JSON_PATH = path.join(NPM_ROOT, 'package.json')
 const CORE_CLIENT_WORKSPACE = '../../core/client'
 const VALIDATE_SCRIPT = path.join(ROOT, 'core/deployment/scripts/validate_npm_lock.js')
 
-function readPackageJson() {
-  return JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf8'))
-}
+// Собираем lock без установленного дерева, иначе npm может пропустить
+// необязательные бинарные пакеты других платформ. Рабочие модули не трогаем.
+function refreshLock(staging) {
+  const workspace = path.join(staging, 'virtual_env', 'npm')
+  const client = path.resolve(workspace, CORE_CLIENT_WORKSPACE)
+  fs.mkdirSync(workspace, { recursive: true })
+  fs.mkdirSync(client, { recursive: true })
+  const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf8'))
+  pkg.workspaces = [CORE_CLIENT_WORKSPACE]
+  fs.writeFileSync(path.join(workspace, 'package.json'), JSON.stringify(pkg))
+  fs.copyFileSync(path.join(ROOT, 'core/client/package.json'), path.join(client, 'package.json'))
+  const npmrc = path.join(NPM_ROOT, '.npmrc')
+  if (fs.existsSync(npmrc)) fs.copyFileSync(npmrc, path.join(workspace, '.npmrc'))
 
-function writePackageJson(data) {
-  fs.writeFileSync(PACKAGE_JSON_PATH, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
-}
-
-function removeModuleWorkspaceLinks() {
-  const ergoMsDir = path.join(NPM_ROOT, 'node_modules', '@ergo-ms')
-  if (!fs.existsSync(ergoMsDir)) {
-    return
-  }
-
-  for (const dirent of fs.readdirSync(ergoMsDir, { withFileTypes: true })) {
-    if (!dirent.isDirectory() && !dirent.isSymbolicLink()) {
-      continue
-    }
-    if (dirent.name === 'core-client') {
-      continue
-    }
-    fs.rmSync(path.join(ergoMsDir, dirent.name), { recursive: true, force: true })
-  }
-}
-
-function runNpmInstall() {
-  const lockPath = path.join(NPM_ROOT, 'package-lock.json')
-  if (fs.existsSync(lockPath)) {
-    fs.unlinkSync(lockPath)
-    console.log('[npm] Удалён старый package-lock.json перед пересборкой.')
-  }
-
+  const nodeRoot = path.join(ROOT, 'virtual_env/packages/nodejs')
+  const bin = process.platform === 'win32' ? nodeRoot : path.join(nodeRoot, 'bin')
+  const env = { ...process.env, npm_config_cache: path.join(ROOT, 'virtual_env/cache/npm') }
+  const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'
+  env[pathKey] = [bin, env[pathKey]].join(path.delimiter)
   const result = runNpm(
-    ['install', '--include-workspace-root', '--ignore-scripts', '--package-lock'],
-    { cwd: NPM_ROOT },
+    ['install', '--include-workspace-root', '--ignore-scripts', '--package-lock', '--package-lock-only'],
+    { cwd: workspace, env },
   )
+  if (result.status !== 0) throw result.error ?? new Error('npm install --package-lock-only')
 
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1)
-  }
+  const lock = path.join(workspace, 'package-lock.json')
+  if (!sanitizePackageLockFile(lock)) throw new Error('npm не создал package-lock.json')
+  const validation = spawnSync(process.execPath, [VALIDATE_SCRIPT, lock], { stdio: 'inherit' })
+  if (validation.status !== 0) throw validation.error ?? new Error('lock-check')
+  fs.copyFileSync(lock, path.join(NPM_ROOT, 'package-lock.json'))
 }
 
-function runValidation() {
-  const result = spawnSync(process.execPath, [VALIDATE_SCRIPT], {
-    cwd: ROOT,
-    stdio: 'inherit',
-    env: process.env,
-  })
-
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1)
-  }
-}
-
-function main() {
-  if (!fs.existsSync(PACKAGE_JSON_PATH)) {
-    console.error('[npm] package.json не найден в virtual_env/npm')
-    process.exit(1)
-  }
-
-  const original = readPackageJson()
-  const fullWorkspaces = original.workspaces ?? []
-
-  console.log('[npm] Пересборка package-lock.json (только ядро)...')
-  console.log(`[npm] Полный список workspaces (${fullWorkspaces.length}): ${fullWorkspaces.join(', ')}`)
-
-  const patched = {
-    ...original,
-    workspaces: [CORE_CLIENT_WORKSPACE],
-  }
-  writePackageJson(patched)
-
-  try {
-    removeModuleWorkspaceLinks()
-    runNpmInstall()
-    sanitizePackageLockFile(path.join(NPM_ROOT, 'package-lock.json'))
-  } finally {
-    writePackageJson(original)
-    console.log('[npm] Workspaces в package.json восстановлены.')
-  }
-
-  console.log('[npm] Проверка package-lock.json...')
-  runValidation()
+const tmp = path.join(ROOT, 'virtual_env/cache/tmp')
+fs.mkdirSync(tmp, { recursive: true })
+const staging = fs.mkdtempSync(path.join(tmp, 'npm-core-lock-'))
+try {
+  refreshLock(staging)
   console.log('[npm] package-lock.json обновлён (ядро).')
+} finally {
+  fs.rmSync(staging, { recursive: true, force: true })
 }
-
-main()

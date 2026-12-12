@@ -14,12 +14,12 @@
  *
  * С --install-all — ставит ядро целиком только если node_modules пуст или нет
  * ссылок workspace. Недостающие пакеты ядра ставятся отдельно в staging, без
- * повторного разрешения уже стоящего Vue. Сменившийся lock при пакетах на
- * месте только обновляет отпечаток. Пакеты модулей тоже доустанавливаются
+ * повторного разрешения уже стоящего Vue. Перед записью отпечатка проверяются
+ * версии и overrides. Пакеты модулей тоже доустанавливаются
  * в staging и копируются вместе со своими вложенными зависимостями, чтобы
  * не заменять транзитивные пакеты ядра и не снимать его --no-save пакеты.
  * С --update — переустанавливает модульные пакеты в пределах semver из package.json.
- * С --check — код 0, если прямые пакеты ядра и модулей есть в node_modules, иначе 1.
+ * С --check — код 0, если версии пакетов и overrides актуальны, иначе 1.
  */
 
 import fs from 'node:fs'
@@ -29,14 +29,18 @@ import { loadDisabledModules } from '../../../core/client/scripts/lib/parse-disa
 import { runNpm } from './run_npm_spawn.js'
 import {
   collectCoreDirectNames,
+  collectCorePackageVersions,
   collectKeepDirectNames,
   collectMissingCoreInstallSpecs,
+  createPackageCheck,
   isCoreTreeCurrent,
   isKeepTreeCurrent,
   moduleSpecsObject,
   nodeModulesIsEmpty,
   pruneUnreachableTopLevelPackages,
   readModuleSpecsStamp,
+  rootOverrides,
+  versionMatches,
   workspaceLinksMissing,
   writeCoreTreeStamp,
   writeKeepTreeStamp,
@@ -111,13 +115,32 @@ function isDependencyInstalled(depName) {
   return fs.existsSync(path.join(NPM_ROOT, 'node_modules', depName, 'package.json'))
 }
 
-function hasMissingDirectPackages(moduleDeps) {
-  for (const name of collectCoreDirectNames(NPM_ROOT)) {
-    if (!isDependencyInstalled(name)) {
-      return true
+function invalidPackages(moduleDeps) {
+  const check = createPackageCheck(NPM_ROOT, NODE_MODULES)
+  const missing = collectMissingCoreInstallSpecs(NPM_ROOT, NODE_MODULES, check)
+  for (const { depName, depVersion } of uniqueMissingPackages(moduleDeps)) {
+    if (!check(depName, depVersion)) missing.push(`${depName}@${depVersion}`)
+  }
+  return missing
+}
+
+function moduleOnlyPackages(entries) {
+  const core = collectCoreDirectNames(NPM_ROOT)
+  // Общий пакет устанавливает только ядро. Иначе --update подменяет его
+  // версией модуля, а следующий install:all откатывает эту подмену.
+  return entries.filter(({ depName }) => !core.has(depName))
+}
+
+function warnSharedConflicts(entries) {
+  const core = collectCorePackageVersions(NPM_ROOT)
+  for (const { depName, depVersion } of uniqueMissingPackages(entries)) {
+    if (!core.has(depName) || !isDependencyInstalled(depName)) continue
+    const file = path.join(NODE_MODULES, depName, 'package.json')
+    const { version } = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (!versionMatches(version, depVersion)) {
+      console.warn(`[npm] ${depName}: используется версия ядра ${version}, модуль запрашивает ${depVersion}.`)
     }
   }
-  return moduleDeps.some((entry) => !isDependencyInstalled(entry.depName))
 }
 
 function uniqueMissingPackages(missing) {
@@ -238,7 +261,9 @@ function installPackageSpecsInStaging(specs, label) {
   console.log('[npm] Запросы в registry видны ниже; таймаут 60 с, до 5 повторов.')
   fs.writeFileSync(
     path.join(staging, 'package.json'),
-    `${JSON.stringify({ name: 'ergo-npm-staging', private: true, version: '0.0.0' })}\n`,
+    JSON.stringify({
+      name: 'ergo-npm-staging', private: true, version: '0.0.0', overrides: rootOverrides(NPM_ROOT),
+    }) + '\n',
     'utf8',
   )
   fs.writeFileSync(
@@ -264,13 +289,12 @@ function installPackageSpecsInStaging(specs, label) {
     ))
 
     if (!result || result.status !== 0) {
-      process.exit(result?.status ?? 1)
+      throw result?.error ?? new Error(`[npm] Установка в staging завершилась с кодом ${result?.status ?? 1}`)
     }
 
     const stagingModules = path.join(staging, 'node_modules')
     if (!fs.existsSync(stagingModules)) {
-      console.error(`[npm] Staging node_modules не появился: ${stagingModules}`)
-      process.exit(1)
+      throw new Error(`[npm] Staging node_modules не появился: ${stagingModules}`)
     }
     const targetModules = path.join(NPM_ROOT, 'node_modules')
     fs.mkdirSync(targetModules, { recursive: true })
@@ -339,22 +363,12 @@ function prunePackagesOutsideKeepTree(moduleDeps, { force = false } = {}) {
   return removed
 }
 
-function installCorePackagesIfNeeded() {
-  if (isCoreTreeCurrent({
-    npmRoot: NPM_ROOT,
-    nodeModules: NODE_MODULES,
-  })) {
-    console.log('[npm] Зависимости ядра уже установлены — npm install пропущен.')
-    return false
-  }
-
-  const missingSpecs = collectMissingCoreInstallSpecs(NPM_ROOT, NODE_MODULES)
+function installCorePackagesIfNeeded(missingSpecs) {
   const needFullInstall = nodeModulesIsEmpty(NODE_MODULES)
     || workspaceLinksMissing(NPM_ROOT, NODE_MODULES)
 
   if (!needFullInstall && missingSpecs.length === 0) {
-    writeCoreTreeStamp(NPM_ROOT, NODE_MODULES)
-    console.log('[npm] Пакеты ядра на месте — отпечаток lock обновлён, npm install пропущен.')
+    console.log('[npm] Версии пакетов ядра актуальны — npm install пропущен.')
     return false
   }
 
@@ -370,7 +384,6 @@ function installCorePackagesIfNeeded() {
     installPackageSpecs(missingSpecs, 'Доустановка пакетов ядра')
   }
 
-  writeCoreTreeStamp(NPM_ROOT, NODE_MODULES)
   return true
 }
 
@@ -549,12 +562,12 @@ function pruneUnusedNpmCache() {
   })
 }
 
-function specsNeedingInstall(moduleDeps) {
+function specsNeedingInstall(moduleDeps, check = createPackageCheck(NPM_ROOT, NODE_MODULES)) {
   const current = moduleSpecsObject(moduleDeps)
   const stamped = readModuleSpecsStamp(NODE_MODULES)
   const needed = []
   for (const [depName, depVersion] of Object.entries(current)) {
-    if (!isDependencyInstalled(depName)) {
+    if (!check(depName, depVersion)) {
       needed.push({ depName, depVersion })
       continue
     }
@@ -568,7 +581,6 @@ function specsNeedingInstall(moduleDeps) {
 function ensureModulePackagesInstalled(moduleDeps) {
   if (moduleDeps.length === 0) {
     console.log('[npm] Модульных npm-зависимостей не найдено.')
-    writeModuleSpecsStamp(NODE_MODULES, moduleDeps)
     return
   }
 
@@ -576,7 +588,6 @@ function ensureModulePackagesInstalled(moduleDeps) {
   const needed = specsNeedingInstall(uniqueAll)
   if (needed.length === 0) {
     console.log(`[npm] Модульные зависимости (${uniqueAll.length}) установлены.`)
-    writeModuleSpecsStamp(NODE_MODULES, uniqueAll)
     return
   }
 
@@ -598,16 +609,16 @@ function ensureModulePackagesInstalled(moduleDeps) {
     }
     process.exit(1)
   }
-
-  writeModuleSpecsStamp(NODE_MODULES, uniqueAll)
-  console.log('[npm] Модульные зависимости успешно установлены.')
 }
 
 function main() {
-  const allModuleDeps = collectModuleDependencies()
+  const entries = collectModuleDependencies()
+  const allModuleDeps = moduleOnlyPackages(entries)
   const moduleDeps = filterModuleDeps(allModuleDeps)
   if (CHECK_ONLY) {
-    process.exit(hasMissingDirectPackages(allModuleDeps) ? 1 : 0)
+    const invalid = invalidPackages(allModuleDeps)
+    if (invalid.length) console.error('[npm] Требуют установки:', invalid.join(', '))
+    process.exit(invalid.length ? 1 : 0)
   }
   ensureNpmCacheEnv()
   const applyChanges = INSTALL_MISSING || UPDATE
@@ -635,7 +646,19 @@ function main() {
 
   let coreInstalled = false
   if (INSTALL_ALL) {
-    coreInstalled = installCorePackagesIfNeeded()
+    const check = createPackageCheck(NPM_ROOT, NODE_MODULES)
+    const missingSpecs = collectMissingCoreInstallSpecs(NPM_ROOT, NODE_MODULES, check)
+    const current = isCoreTreeCurrent({ npmRoot: NPM_ROOT, nodeModules: NODE_MODULES, missingSpecs })
+    const direct = collectKeepDirectNames(NPM_ROOT, allModuleDeps.map((dep) => dep.depName))
+    if (
+      current && !UPDATE && isKeepTreeCurrent(NODE_MODULES, direct)
+      && !specsNeedingInstall(uniqueMissingPackages(allModuleDeps), check).length
+    ) {
+      warnSharedConflicts(entries)
+      console.log('[npm] Версии зависимостей ядра и модулей актуальны — npm install пропущен.')
+      return
+    }
+    if (!current) coreInstalled = installCorePackagesIfNeeded(missingSpecs)
   }
 
   // Свой prune: `npm prune` снял бы --no-save пакеты модулей.
@@ -653,6 +676,15 @@ function main() {
   }
 
   ensureModulePackagesInstalled(allModuleDeps)
+  const invalid = invalidPackages(allModuleDeps)
+  if (invalid.length || (INSTALL_ALL && workspaceLinksMissing(NPM_ROOT, NODE_MODULES))) {
+    console.error('[npm] Проверка зависимостей ядра и модулей не пройдена:', invalid.join(', '))
+    process.exit(1)
+  }
+  warnSharedConflicts(entries)
+  writeModuleSpecsStamp(NODE_MODULES, uniqueMissingPackages(allModuleDeps))
+  if (INSTALL_ALL) writeCoreTreeStamp(NPM_ROOT, NODE_MODULES)
+  console.log('[npm] Зависимости ядра и модулей проверены.')
   if (removed.length > 0) {
     pruneUnusedNpmCache()
   }

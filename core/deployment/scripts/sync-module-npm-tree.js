@@ -5,7 +5,7 @@
  * `npm prune` этого не умеет — пакеты из `npm install --no-save` он снимает
  * как посторонние, и install:all тогда каждый раз ставит их заново.
  *
- * Актуальность ядра — по наличию прямых пакетов и отпечатку package-lock.json,
+ * Актуальность ядра — по версиям, overrides и отпечатку package-lock.json,
  * не по mtime package.json: правка скриптов иначе снова гоняла бы npm install.
  * Недостающие пакеты ядра считает collectMissingCoreInstallSpecs: workspace
  * пакеты в specs не попадают, их ставит полный npm install в npm-root.
@@ -13,6 +13,7 @@
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const CORE_TREE_STAMP = '.ergo-core-tree-ok'
@@ -111,26 +112,89 @@ export function nodeModulesIsEmpty(nodeModules) {
   }
 }
 
-export function collectMissingCoreInstallSpecs(npmRoot, nodeModules) {
+// Берём semver из поставки npm. Клиентский node_modules может быть пуст.
+const npmCli = process.env.npm_execpath || path.resolve(
+  path.dirname(process.execPath),
+  process.platform === 'win32' ? '.' : '../lib',
+  'node_modules/npm/bin/npm-cli.js',
+)
+const requireFromNpm = createRequire(npmCli)
+
+export function versionMatches(version, spec) {
+  if (!version) return false
+  if (!spec || version === spec) return true
+  const { validRange, satisfies } = requireFromNpm('semver')
+  // Теги и file: не задают диапазон версий. Изменения таких спецификаций
+  // модулей по-прежнему проверяются по отпечатку манифеста.
+  return validRange(spec) === null || satisfies(version, spec)
+}
+
+export function rootOverrides(npmRoot) {
+  return readPackageJson(path.join(npmRoot, 'package.json')).overrides ?? {}
+}
+
+// Один снимок на проверку. После установки нужен новый снимок даже при том же lock.
+export function createPackageCheck(npmRoot, nodeModules) {
+  const root = path.resolve(nodeModules)
+  const overrides = rootOverrides(npmRoot)
+  const manifests = new Map()
+  const resolved = new Map()
+  function installed(directory) {
+    if (!manifests.has(directory)) {
+      const file = path.join(directory, 'package.json')
+      manifests.set(directory, fs.existsSync(file) ? readPackageJson(file) : null)
+    }
+    return manifests.get(directory)
+  }
+
+  // Вложенное правило действует на всех потомков указанного пакета, включая
+  // поднятые npm пакеты и несколько разных копий одного и того же имени.
+  function checkChildren(directory, rules, seen) {
+    if (seen.has(directory)) return true
+    seen.add(directory)
+    const pkg = installed(directory)
+    if (!resolved.has(directory)) {
+      const children = { ...pkg.dependencies, ...pkg.optionalDependencies }
+      resolved.set(directory, Object.keys(children).map((name) => [
+        name, resolveInstalledDependency(root, directory, name),
+      ]))
+    }
+    for (const [name, child] of resolved.get(directory)) {
+      const rule = rules[name]
+      if (!child) {
+        if ((rule || rules !== overrides) && !pkg.optionalDependencies?.[name]) return false
+        continue
+      }
+      const pin = typeof rule === 'string' ? rule : rule?.['.']
+      if (pin && !versionMatches(installed(child).version, pin)) return false
+      if (typeof rule === 'object' && !checkChildren(child, rule, new Set())) return false
+      if (!checkChildren(child, rules, seen)) return false
+    }
+    return true
+  }
+
+  return (name, spec) => {
+    const dir = packageDir(root, name)
+    if (!versionMatches(installed(dir)?.version, spec)) return false
+    if (!Object.keys(overrides).length) return true
+    const scoped = overrides[name]
+    if (typeof scoped === 'object' && !checkChildren(dir, scoped, new Set())) return false
+    return checkChildren(dir, overrides, new Set())
+  }
+}
+
+export function collectMissingCoreInstallSpecs(npmRoot, nodeModules, check = createPackageCheck(npmRoot, nodeModules)) {
   const versions = collectCorePackageVersions(npmRoot)
-  const workspaceNames = collectWorkspacePackageNames(npmRoot)
   const specs = []
-  for (const name of collectCoreDirectNames(npmRoot)) {
-    if (workspaceNames.has(name)) {
-      continue
-    }
-    if (fs.existsSync(path.join(packageDir(nodeModules, name), 'package.json'))) {
-      continue
-    }
-    const version = versions.get(name)
-    specs.push(version ? `${name}@${version}` : name)
+  for (const [name, version] of versions) {
+    if (!check(name, version)) specs.push(version ? `${name}@${version}` : name)
   }
   return specs
 }
 
 export function workspaceLinksMissing(npmRoot, nodeModules) {
   for (const name of collectWorkspacePackageNames(npmRoot)) {
-    if (!fs.existsSync(packageDir(nodeModules, name))) {
+    if (!fs.existsSync(path.join(packageDir(nodeModules, name), 'package.json'))) {
       return true
     }
   }
@@ -193,7 +257,9 @@ function resolveInstalledDependency(nodeModulesDir, fromDirectory, name) {
         return candidate
       }
     }
-    directory = path.dirname(directory)
+    const parent = path.dirname(directory)
+    if (parent === directory) return null
+    directory = parent
   }
   const candidate = packageDir(nodeModulesDir, name)
   return fs.existsSync(path.join(candidate, 'package.json')) ? candidate : null
@@ -338,16 +404,12 @@ export function writeModuleSpecsStamp(nodeModules, moduleDeps) {
   )
 }
 
-export function isCoreTreeCurrent({ npmRoot, nodeModules }) {
-  if (nodeModulesIsEmpty(nodeModules)) {
+export function isCoreTreeCurrent({ npmRoot, nodeModules, missingSpecs }) {
+  if (nodeModulesIsEmpty(nodeModules) || workspaceLinksMissing(npmRoot, nodeModules)) {
     return false
   }
 
-  for (const name of collectCoreDirectNames(npmRoot)) {
-    if (!fs.existsSync(path.join(packageDir(nodeModules, name), 'package.json'))) {
-      return false
-    }
-  }
+  if ((missingSpecs ?? collectMissingCoreInstallSpecs(npmRoot, nodeModules)).length) return false
 
   const stampPath = coreTreeStampFile(nodeModules)
   if (!fs.existsSync(stampPath)) {

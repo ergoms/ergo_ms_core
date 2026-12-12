@@ -50,11 +50,11 @@
     "docx-preview": "^0.3.7",
     "dompurify": "^3.4.11",
     "dotenv": "^17.4.2",
-    "exceljs": "^4.4.0",
+    "exceljs": "4.4.0",
     "js-cookie": "^3.0.5",
     "medeo-font": "^1.0.0-rc.3",
     "motion-v": "^2",
-    "pdfjs-dist": "^5.4.296",
+    "pdfjs-dist": "6.5.438",
     "pinia": "^4.0.3",
     "vue": "^3.5.41",
     "vue-i18n": "^11.4.8",
@@ -89,7 +89,17 @@
     "not dead",
     "not ie 11"
   ],
+  "allowScripts": {
+    "vue-demi": false,
+    "@parcel/watcher": false
+  },
   "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "archiver-utils": {
+        "glob": "14.0.9"
+      }
+    },
     "uuid": "14.0.1"
   }
 }

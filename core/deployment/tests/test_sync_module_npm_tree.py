@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -15,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _run_tree_query(npm_root: Path, expression: str) -> str:
-    node = npm_exe(PROJECT_ROOT).parent / 'node'
+    node = npm_exe(PROJECT_ROOT).with_name('node.exe' if os.name == 'nt' else 'node')
     if not node.is_file():
         node = Path('node')
     script = (
@@ -30,6 +31,7 @@ def _run_tree_query(npm_root: Path, expression: str) -> str:
         check=False,
         capture_output=True,
         text=True,
+        timeout=20,
     )
     if result.returncode != 0:
         raise AssertionError(result.stderr or result.stdout)
@@ -37,6 +39,49 @@ def _run_tree_query(npm_root: Path, expression: str) -> str:
 
 
 class SyncModuleNpmTreeTests(unittest.TestCase):
+    def test_versions_and_scoped_overrides_are_checked_even_with_current_stamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'package.json').write_text(json.dumps({
+                'dependencies': {'reader': '6.0.0', 'writer': '^4.0.0', 'other': '~1.2.0'},
+                'overrides': {'writer': {'utils': {'matcher': '14.0.9'}, 'reader-zip': '0.12.5'}},
+            }), encoding='utf-8')
+
+            def put(name, version, *children):
+                directory = root / 'node_modules' / name
+                directory.mkdir(exist_ok=True, parents=True)
+                (directory / 'package.json').write_text(json.dumps({
+                    'name': directory.name, 'version': version, 'dependencies': dict.fromkeys(children, '*'),
+                }), encoding='utf-8')
+
+            def missing():
+                return json.loads(_run_tree_query(root,
+                    'console.log(JSON.stringify(mod.collectMissingCoreInstallSpecs(npmRoot, nodeModules)))'))
+
+            put('reader', '5.7.0')
+            put('writer', '4.4.0', 'archive', 'reader-zip')
+            put('archive', '1.0.0', 'utils', 'zip')
+            put('utils', '2.0.0', 'matcher')
+            put('matcher', '14.0.9')
+            put('zip', '4.0.0', 'utils')
+            put('zip/node_modules/utils', '3.0.0', 'matcher')
+            put('zip/node_modules/matcher', '7.2.3')
+            put('reader-zip', '0.12.5')
+            put('other', '1.2.9', 'utils')
+            put('other/node_modules/utils', '2.0.0', 'matcher')
+            put('other/node_modules/matcher', '7.2.3')
+            _run_tree_query(root, 'mod.writeCoreTreeStamp(npmRoot, nodeModules)')
+            self.assertEqual(missing(), ['reader@6.0.0', 'writer@^4.0.0'])
+            self.assertEqual(_run_tree_query(root,
+                'console.log(mod.isCoreTreeCurrent({npmRoot, nodeModules}))'), 'false')
+            put('reader', '6.0.0')
+            put('zip/node_modules/matcher', '14.0.9')
+            self.assertEqual(missing(), [])
+            (root / 'node_modules/reader-zip/package.json').unlink()
+            self.assertEqual(missing(), ['writer@^4.0.0'])
+            put('reader-zip', '0.10.14')
+            self.assertEqual(missing(), ['writer@^4.0.0'])
+
     def test_prune_follows_nested_versions_and_keeps_their_hoisted_dependencies(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             npm_root = Path(tmp)
