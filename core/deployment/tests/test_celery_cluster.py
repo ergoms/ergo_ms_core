@@ -514,6 +514,8 @@ class SwarmStackTests(unittest.TestCase):
             'http://10.0.0.2:11434',
         )
         self.assertEqual(worker['environment']['MEDIA_API_INTERNAL_KEY'], 'test-media-key')
+        self.assertEqual(ollama['deploy']['restart_policy']['condition'], 'any')
+        self.assertEqual(worker['deploy']['restart_policy']['condition'], 'on-failure')
         self.assertIn('NVIDIA-GPU', str(ollama['deploy']))
         self.assertIn('ergo_ollama_models', data['volumes'])
         names = list(data['configs'])
@@ -536,6 +538,11 @@ class SwarmStackTests(unittest.TestCase):
 
 
 class WorkerImageTests(unittest.TestCase):
+    def test_worker_stage_installs_pdf_reader_for_url_imports(self) -> None:
+        dockerfile = Path(__file__).resolve().parents[1] / 'docker' / 'Dockerfile.python'
+        worker = dockerfile.read_text(encoding='utf-8').split('FROM base AS worker', 1)[1]
+        self.assertIn("'pymupdf>=1.24.0,<1.27'", worker.split('FROM base AS runtime', 1)[0])
+
     def test_worker_stage_installs_cairo(self) -> None:
         dockerfile = Path(__file__).resolve().parents[1] / 'docker' / 'Dockerfile.python'
         text = dockerfile.read_text(encoding='utf-8')

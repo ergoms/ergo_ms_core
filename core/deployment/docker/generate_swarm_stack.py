@@ -114,7 +114,7 @@ def render_stack(
     deploy:
       mode: global
       restart_policy:
-        condition: on-failure
+        condition: any
       placement:
         constraints:
           - node.labels.ergo.worker == true
