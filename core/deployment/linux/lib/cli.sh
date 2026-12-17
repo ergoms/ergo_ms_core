@@ -4,6 +4,50 @@
 _ERGOMS_CLI_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _ERGOMS_SYSTEM_CLI='/usr/local/bin/ergoms'
 
+_ergoms_changes_project() {
+  local cmd="$1" arg
+  shift
+  case "$cmd" in
+    setup|setup-full|install|install-*|uninstall-*|reinstall|clean|update-*|deploy-*|deps|\
+    db-migrate*|db-makemigrations|db-move-*|db-restore|migrate-*|sq-del-migrations|\
+    sync-squashed-migrations|safe-drop-app|build-all|client-build*|client-shell-pack|\
+    collectstatic|python-install|python-update|npm-lock-*|package-install|package-uninstall|\
+    runtime-install-tools|runtime-model-install|docker-build|docker-migrate|docker-install-*|\
+    docker-init|docker-clean|docker-swarm-deploy) return 0 ;;
+    api|media_api|npm|poetry|*:poetry)
+      for arg in "$@"; do
+        case "$cmd:$arg" in
+          api:migrate*|api:makemigrations|api:collectstatic|media_api:migrate*|\
+          npm:ci|npm:i|npm:install*|npm:uninstall|npm:update|npm:add|npm:remove|npm:build*|\
+          *poetry:install|*poetry:sync|*poetry:update|*poetry:add|*poetry:remove|*poetry:lock)
+            return 0 ;;
+        esac
+      done ;;
+  esac
+  return 1
+}
+
+lock_project_change() {
+  local root="$1" status
+  shift
+  _ergoms_changes_project "$@" || return 0
+  # Вложенный вызов в том же дереве уже защищён родительской командой.
+  [[ "${ERGO_CLI_LOCK_ROOT:-}" != "$root" ]] || return 0
+  # Блокируем каталог, чтобы clean не мог удалить файл блокировки во время работы.
+  exec {ergoms_lock_fd}<"$root"
+  flock -n -E 75 "$ergoms_lock_fd" || {
+    status=$?
+    exec {ergoms_lock_fd}<&-
+    if [[ "$status" == 75 ]]; then
+      write_ergoms_message cli_project_busy red --stderr
+    fi
+    return "$status"
+  }
+  export ERGO_CLI_LOCK_ROOT="$root"
+  # Фоновые процессы могут унаследовать дескриптор и пережить команду.
+  trap 'flock -u "$ergoms_lock_fd"' EXIT
+}
+
 _ergoms_project_root_from_cli_lib() {
   (cd "$_ERGOMS_CLI_LIB_DIR/../../../.." && pwd)
 }

@@ -211,6 +211,7 @@ main() {
       ERGO_ROOT="$(detect_project_root)"
     fi
 
+    lock_project_change "$ERGO_ROOT" "$command" "$@"
     attach_cli_session_log "$ERGO_ROOT" "$command"
     
     # Execute clean and update-submodules as built-in first (avoid recursion via commands.conf)
@@ -520,6 +521,7 @@ main() {
 
   # Устанавливаем корень проекта для функций служб
   set_service_project_root "$ERGO_ROOT"
+  lock_project_change "$ERGO_ROOT" "$command" "$@"
   attach_cli_session_log "$ERGO_ROOT" "$command"
 
   # Fast-path commands that don't need install

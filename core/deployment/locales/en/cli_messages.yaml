@@ -1425,6 +1425,7 @@ nginx_apt_lock_retry_cmd: "  sudo ergoms install-nginx"
 nginx_apt_lock_check: "  Check: ps aux | grep -E 'apt|dpkg|unattended'"
 
 # --- cli wrapper ---
+cli_project_busy: "[ERROR] Another command is changing the environment, build or database in this project. Wait for it to finish and try again."
 cli_local_missing: "[ERROR] Local file not found: {path}"
 cli_restore_bin: "  Restore core/deployment/bin from the repository."
 cli_ok_path: "[OK] CLI ergoms — {path}"
