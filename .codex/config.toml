@@ -14,6 +14,9 @@ command = "node"
 args = [".cursor/mcp_launcher.js", ".cursor/mcp_database_wrapper.py", "default"]
 env = { PYTHONIOENCODING = "utf-8" }
 
+[mcp_servers.ergo-database-default.tools.query]
+approval_mode = "approve"
+
 [mcp_servers.ergo-database-celery]
 command = "node"
 args = [".cursor/mcp_launcher.js", ".cursor/mcp_database_wrapper.py", "celery"]
