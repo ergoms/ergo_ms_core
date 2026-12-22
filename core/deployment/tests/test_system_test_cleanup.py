@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,6 +11,13 @@ import yaml
 
 import _bootstrap  # noqa: F401
 
+from lifecycle.context import DeploymentContext, HostPlatform  # noqa: E402
+from lifecycle.steps.host_steps import (  # noqa: E402
+    GitSubmoduleUpdateStep,
+    HostCliInstallStep,
+    HostExecutionPolicyStep,
+)
+from project_layout import npm_root_dir  # noqa: E402
 from system_test.docker_env import DockerEnvironment  # noqa: E402
 from system_test.os_services_env import OsServicesEnvironment  # noqa: E402
 from system_test.worktree_env import HostWorktreeEnvironment  # noqa: E402
@@ -17,6 +25,52 @@ from system_test.worktree_env import HostWorktreeEnvironment  # noqa: E402
 
 class SystemEnvironmentCleanupTests(unittest.TestCase):
     environments = (HostWorktreeEnvironment, DockerEnvironment, OsServicesEnvironment)
+
+    def test_host_setup_uses_local_sources_and_leaves_global_cli_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            env = HostWorktreeEnvironment(workspace, workspace / 'run', 'ergo_st_host')
+            env.tree_root.mkdir(parents=True)
+            env._create_tree = env._link_workspace_checkouts
+            with self.assertRaisesRegex(RuntimeError, 'core/api'):
+                env.provision()
+            for file in ('api/commands/__main__.py', 'client/package.json', 'media_api/src/media_server/manage.py'):
+                source = workspace / 'core' / file
+                source.parent.mkdir(parents=True)
+                source.touch()
+            (workspace / 'core/api/.git').touch()
+            env._write_throwaway_config = Mock()
+            env.run_ergoms = Mock(return_value=subprocess.CompletedProcess([], 0))
+            env.provision()
+            self.assertTrue((env.tree_root / 'core/api/commands/__main__.py').is_file())
+            self.assertFalse((env.tree_root / 'core/api/.git').exists())
+            setup = GitSubmoduleUpdateStep(remote=False)
+            with patch.dict(os.environ, env.run_ergoms.call_args.kwargs['env']):
+                for root, should_run in ((workspace, True), (env.tree_root, False)):
+                    ctx = DeploymentContext.create(root, runtime='host', raw_env={})
+                    ctx.platform = HostPlatform.WIN32
+                    self.assertEqual(setup.should_run(ctx), should_run)
+                    self.assertEqual(HostCliInstallStep().should_run(ctx), should_run)
+                    self.assertEqual(HostExecutionPolicyStep().should_run(ctx), should_run)
+                    self.assertTrue(GitSubmoduleUpdateStep(remote=True).should_run(ctx))
+                    ctx.options['force'] = True
+                    self.assertTrue(setup.should_run(ctx))
+
+    def test_overlay_copies_current_npm_manifests_without_installed_packages(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            env = HostWorktreeEnvironment(workspace, workspace / 'run', 'ergo_st_manifest')
+            (workspace / 'core/deployment').mkdir(parents=True)
+            (env.tree_root / 'core').mkdir(parents=True)
+            source = npm_root_dir(workspace)
+            (source / 'node_modules').mkdir(parents=True)
+            for name in ('package.json', 'package-lock.json'):
+                (source / name).write_text('{}', encoding='utf-8')
+            env._overlay_workspace_deployment()
+            self.assertEqual(
+                {p.name for p in npm_root_dir(env.tree_root).iterdir()},
+                {'package.json', 'package-lock.json'},
+            )
 
     def test_host_download_cache_is_owned_by_the_test_tree(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

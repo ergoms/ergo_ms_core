@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -28,9 +29,14 @@ DEFAULT_CORE_SUBMODULES = (
 )
 
 
+def _is_system_test_tree(ctx: DeploymentContext) -> bool:
+    """Изолированное дерево с подготовленными копиями исходников без .git."""
+    return os.environ.get('ERGO_SYSTEM_TEST_ROOT') == str(ctx.project_root)
+
+
 class HostExecutionPolicyStep(DeploymentStep):
     def should_run(self, ctx: DeploymentContext) -> bool:
-        return ctx.platform == HostPlatform.WIN32
+        return ctx.platform == HostPlatform.WIN32 and not _is_system_test_tree(ctx)
 
     @property
     def name(self) -> str:
@@ -66,6 +72,9 @@ class GitSubmoduleUpdateStep(DeploymentStep):
         self._paths = paths
         self._branch = branch
         self._remote = remote
+
+    def should_run(self, ctx: DeploymentContext) -> bool:
+        return self._remote or ctx.option_bool('force') or not _is_system_test_tree(ctx)
 
     @property
     def name(self) -> str:
@@ -190,6 +199,10 @@ class PoetryInstallStep(DeploymentStep):
 
 
 class HostCliInstallStep(DeploymentStep):
+    def should_run(self, ctx: DeploymentContext) -> bool:
+        # Временный проект не должен перезаписывать системную команду ergoms.
+        return not _is_system_test_tree(ctx)
+
     @property
     def name(self) -> str:
         return 'cli_install'

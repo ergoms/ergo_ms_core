@@ -9,7 +9,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-from project_layout import cache_dir, ensure_dir
+from project_layout import cache_dir, ensure_dir, npm_root_dir
 from scenario_test.isolation import workspace_config_fingerprint
 from scenario_test.ports import pick_scenario_ports
 from service_names import PREFIX_ENV
@@ -88,11 +88,27 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
     def provision(self) -> None:
         ensure_dir(self.run_dir)
         self._create_tree()
+        # Git не заполняет подмодули в worktree. В этом запуске установка
+        # использует копии из рабочей папки вместо повторного клонирования.
+        for marker in (
+            'core/api/commands/__main__.py',
+            'core/client/package.json',
+            'core/media_api/src/media_server/manage.py',
+        ):
+            if not (self.tree_root / marker).is_file():
+                raise RuntimeError(f'Нет исходников для тестовой установки: {marker}')
         self._link_download_cache()
         self._write_throwaway_config()
-        result = self.run_ergoms('setup', timeout=7200)
+        result = self.run_ergoms(
+            'setup', timeout=7200, env={'ERGO_SYSTEM_TEST_ROOT': str(self.tree_root.resolve())},
+        )
         if result.returncode != 0:
-            detail = ((result.stderr or '') + '\n' + (result.stdout or ''))[-2000:]
+            # Длинный стек сборщика и список чанков могут вытеснить текст ошибки.
+            stderr = '\n'.join(
+                line for line in (result.stderr or '').splitlines()
+                if not line.lstrip().startswith(('at ', 'npm http '))
+            )
+            detail = ((result.stdout or '')[-4000:] + '\n' + stderr[-2500:]).strip()
             raise RuntimeError(detail or f'setup-full exit {result.returncode}')
 
     def start(self) -> None:
@@ -206,6 +222,12 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
             ),
         )
 
+        # Манифесты тоже могут отличаться от HEAD. Пакеты ставим с нуля.
+        for name in ('package.json', 'package-lock.json'):
+            manifest = npm_root_dir(self.workspace) / name
+            if manifest.is_file():
+                shutil.copy2(manifest, ensure_dir(npm_root_dir(self.tree_root)) / name)
+
     def _link_workspace_checkouts(self) -> None:
         """git worktree не заполняет submodule. Junction Docker на Windows не видит."""
         pairs = (
@@ -213,7 +235,7 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
             (self.workspace / 'core' / 'client', self.tree_root / 'core' / 'client'),
             (self.workspace / 'core' / 'media_api', self.tree_root / 'core' / 'media_api'),
         )
-        ignore = shutil.ignore_patterns('__pycache__', '*.pyc', '.git', 'node_modules')
+        ignore = shutil.ignore_patterns('__pycache__', '*.pyc', '.git', 'node_modules', 'dist')
         for source, target in pairs:
             if not source.is_dir():
                 continue
