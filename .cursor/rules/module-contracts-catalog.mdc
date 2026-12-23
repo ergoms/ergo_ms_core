@@ -21,6 +21,7 @@ alwaysApply: false
 | `notifications.email_context` | group | Контекст письма | модули |
 | `notifications.email_templates` | group | Спека писем модуля: `get_spec(event_key)` / `MODULE_DEFAULT` | модули |
 | `adp.permission_check` | event | Контекстная проверка прав | модуль |
+| `adp.admin_user_targets` | group | Создание и привязка учётной записи глобальным администратором. Только локальные обработчики в одной БД с ядром | модуль |
 | `adp.is_admin` | op | Глобальный админ по `user_id` / `user_public_id` (для процесса модуля в `jwt_claims`) | ядро |
 | `adp.check_api_access` | op | Политика API-пути на ядре (`api_path`) | ядро |
 | `adp.check_module_permission` | op | Право модуля на ядре (`module_name`, `permission_key`, `extra`) | ядро |
@@ -83,6 +84,14 @@ JWT session claims **не зашиты в ядре** — их деклариру
 `BRIDGE_CONTRACTS`: `off` \| `warn` (по умолчанию) \| `raise`. Реализация — [`contract_validation.py`](../../core/api/src/core/integrations/contract_validation.py).
 
 `CORE_BRIDGE_PREFIXES` (`audit.`, `notifications.`, `core.`, `session.`, `menu.`, `adp.`, `media.`, `knowledge.`) — это **фильтр статической проверки**, а не полный перечень контрактов ядра. Команда `ergoms core-rules-check` разбирает исходники и ругается на вызовы `bridge.call('…')` и `bridge.has('…')`, где имя операции записано **строкой прямо в вызове** и не начинается с этих префиксов. Обращения через константы каталога проверка не видит — они разрешены и используются в ядре. В ядре вызывай контракт через импортированную константу, а не строковым литералом.
+
+## Создание учётной записи для объекта модуля
+
+Модуль регистрирует в `ADMIN_USER_TARGETS_GROUP` свой ключ `kind` и два обработчика. В `AdminUserCreateModal` передавай `target` с полями `kind` и `publicId`. Доступ к `cms/adp/admin-users/for/<kind>/<public_id>/` проверяет ядро.
+
+- При GET `prepare(public_id, actor, lock=False)` проверяет доступность объекта и возвращает только ФИО и почту для формы. Чтение не создаёт записей.
+- При POST `prepare(public_id, actor, lock=True)` блокирует исходную запись и повторно проверяет её. Ядро создаёт пользователя и вызывает `bind(public_id, user_public_id, actor)` в той же транзакции. Пароль остаётся в ядре.
+- После успешной привязки `bind` возвращает `True`. При конфликте подними исключение API со статусом 409. Откат отменяет создание, привязку и отправку уведомления.
 
 ## Каталог контрактов (клиент)
 
