@@ -221,10 +221,9 @@ def _ensure_one_locked(
         return ACTION_SKIPPED_MODE
 
     env_path = _resolve_target(project_root, spec)
-    if not env_path.is_file():
-        return ACTION_ENV_MISSING
-
-    current = _file_value(env_path, spec.key)
+    # В Swarm фрагменты конфигурации объединены в один файл.
+    has_target = env_path.is_file()
+    current = _file_value(env_path, spec.key) if has_target else values.get(spec.key, '')
     if not secret_value_is_empty(current):
         _apply_to_environ(spec.key, current.strip().strip('"').strip("'"))
         return ACTION_ALREADY_SET
@@ -232,6 +231,9 @@ def _ensure_one_locked(
     process_value = (os.environ.get(spec.key) or '').strip()
     if not secret_value_is_empty(process_value):
         return ACTION_ALREADY_SET
+
+    if not has_target:
+        return ACTION_ENV_MISSING
 
     secret = generate_secret_hex()
     if spec.key == MEDIA_API_INTERNAL_KEY:

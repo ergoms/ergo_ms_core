@@ -15,6 +15,7 @@ from cli_locale import t
 from console_tags import format_console
 from env_file_loader import load_project_env
 from project_layout import cache_dir, ensure_dir
+from scripts.service_names import resolve_service_prefix
 
 from generate_swarm_stack import OUTPUT, ollama_bind, ollama_enabled, render_stack
 from swarm_config import prepare_worker_files, write_private_config
@@ -594,6 +595,8 @@ def sync_on_start() -> int:
     from celery_balance.settings import load_settings
 
     root = _root()
+    if resolve_service_prefix(project_root=root).startswith('ergo_st_'):
+        return 0
     if not load_settings(root).cluster_enabled:
         return 0
     env = _env(root)
@@ -630,6 +633,8 @@ def sync_on_start() -> int:
 def sync_on_stop() -> int:
     """Снять стек, пока Redis ещё жив. Нет Swarm — ничего не ломаем."""
     root = _root()
+    if resolve_service_prefix(project_root=root).startswith('ergo_st_'):
+        return 0
     _stop_watch(root)
     docker = _docker()
     if not docker or not _swarm_active(docker):

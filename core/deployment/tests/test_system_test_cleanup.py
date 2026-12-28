@@ -26,6 +26,33 @@ from system_test.worktree_env import HostWorktreeEnvironment  # noqa: E402
 class SystemEnvironmentCleanupTests(unittest.TestCase):
     environments = (HostWorktreeEnvironment, DockerEnvironment, OsServicesEnvironment)
 
+    @unittest.skipIf(os.name == 'nt', 'Linux systemd')
+    def test_service_list_excludes_production_and_other_runs(self) -> None:
+        script = '''
+            source linux/lib/core.sh
+            source linux/lib/postgres.sh
+            _ergo_env_value() { echo ergo_ms_postgres; }
+            _postgres_portable_enabled() { return 0; }
+            is_nginx_enabled() { return 1; }
+            is_redis_enabled() { return 1; }
+            is_search_enabled() { return 1; }
+            host_profile_wants() { return 1; }
+            host_profile_core_units() { echo ergo_st_test_api_dev; }
+            list_module_host_units() { echo ergo_ms_worker; echo ergo_st_other_worker; }
+            _postgres_init_service_config /tmp
+            echo "$POSTGRES_SERVICE_NAME"
+            generate_units_list /tmp
+            ERGO_SERVICE_PREFIX=ergo_ms postgres_service_name /tmp
+        '''
+        result = subprocess.run(
+            ['bash', '-c', script], cwd=_bootstrap.DEPLOYMENT_DIR,
+            env={**os.environ, 'ERGO_SERVICE_PREFIX': 'ergo_st_test'},
+            text=True, capture_output=True, check=True,
+        )
+        self.assertEqual(result.stdout.split(), [
+            'ergo_st_test_postgres', 'ergo_st_test_postgres.service', 'ergo_st_test_api_dev.service', 'ergo_ms_postgres',
+        ])
+
     def test_host_setup_uses_local_sources_and_leaves_global_cli_alone(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)

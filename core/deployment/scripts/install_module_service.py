@@ -21,6 +21,7 @@ if str(_DEPLOYMENT_DIR) not in sys.path:
 
 from cli_locale import t  # noqa: E402
 from console_tags import configure_stdio_utf8, format_console  # noqa: E402
+from lifecycle.host.privilege import project_owner_ids  # noqa: E402
 from project_layout import ensure_dir  # noqa: E402
 from sh_io import write_sh  # noqa: E402
 
@@ -108,6 +109,8 @@ def _write_systemd_unit(module: str, kind: str, sh_path: Path, worker_id: str = 
     unit = unit_dir / f'{name}.service'
     stderr = PROJECT_ROOT / 'logs' / f'{name}.stderr.log'
     env_file = WRAPPERS / 'ergo_ms.env'
+    uid, gid = project_owner_ids(PROJECT_ROOT)
+    identity = f'User={uid}\nGroup={gid}\n' if uid else ''
     stop_post = ''
     if kind == 'worker':
         # SIGKILL по TimeoutStopSec не даёт Celery вернуть задачу. Это делает скрипт,
@@ -123,6 +126,7 @@ def _write_systemd_unit(module: str, kind: str, sh_path: Path, worker_id: str = 
         '\n'
         '[Service]\n'
         'Type=simple\n'
+        f'{identity}'
         f'EnvironmentFile=-{env_file}\n'
         f'ExecStart=/bin/bash "{sh_path}"\n'
         'Restart=always\n'

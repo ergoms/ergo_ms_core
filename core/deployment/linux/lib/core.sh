@@ -235,14 +235,21 @@ get_celery_workers() {
   parse_workers_from_yaml "$workers_config"
 }
 
+postgres_service_name() {
+  local root="$1" prefix name=""
+  prefix="$(ergo_service_prefix "$root")"
+  if [[ "$prefix" != ergo_st_* ]]; then
+    name="$(_ergo_env_value "$root" 'POSTGRES_SERVICE_LINUX' 2>/dev/null || true)"
+  fi
+  printf '%s' "${name:-${prefix}_postgres}"
+}
+
 _postgres_portable_enabled() {
   local project_root="${1:-}"
-  local svc_name='ergo_ms_postgres'
-  local from_env
+  local svc_name
   [[ -x "$project_root/virtual_env/packages/postgres/bin/postgres" ]] && return 0
   [[ -x "$project_root/virtual_env/packages/postgres/pgsql/bin/postgres" ]] && return 0
-  from_env="$(_ergo_env_value "$project_root" 'POSTGRES_SERVICE_LINUX' 2>/dev/null || true)"
-  [[ -n "${from_env:-}" ]] && svc_name="$from_env"
+  svc_name="$(postgres_service_name "$project_root")"
   [[ -f "/etc/systemd/system/${svc_name}.service" ]] && return 0
   return 1
 }
@@ -310,12 +317,11 @@ host_profile_core_units() {
 generate_units_list() {
   local project_root="${1:-}"
   local units=""
-  local postgres_svc
-  local from_env
+  local postgres_svc prefix
   local unit
   local module_unit
   local core_unit
-  postgres_svc="$(ergo_service_name postgres "$project_root")"
+  prefix="$(ergo_service_prefix "$project_root")"
 
   while IFS= read -r core_unit; do
     [[ -z "$core_unit" ]] && continue
@@ -335,8 +341,7 @@ generate_units_list() {
   fi
 
   if _postgres_portable_enabled "$project_root"; then
-    from_env="$(_ergo_env_value "$project_root" 'POSTGRES_SERVICE_LINUX' 2>/dev/null || true)"
-    [[ -n "${from_env:-}" ]] && postgres_svc="$from_env"
+    postgres_svc="$(postgres_service_name "$project_root")"
     units="${postgres_svc}.service $units"
   fi
   
@@ -366,6 +371,13 @@ generate_units_list() {
     units="$units $unit"
   done < <(list_module_host_units "$project_root")
   
+  # Из тестовой установки нельзя управлять службами других проектов или прогонов.
+  if [[ "$prefix" == ergo_st_* ]]; then
+    for unit in $units; do
+      [[ "$unit" == "${prefix}_"*.service && "$unit" != */* ]] && printf '%s\n' "$unit"
+    done
+    return 0
+  fi
   echo "$units"
 }
 
@@ -448,6 +460,7 @@ export -f list_module_host_stop_commands
 export -f list_module_host_stop_pairs
 export -f host_profile_wants
 export -f host_profile_core_units
+export -f postgres_service_name
 export -f generate_units_list
 export -f get_worker_service_names
 export -f units_list

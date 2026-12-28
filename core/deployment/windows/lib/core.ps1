@@ -552,6 +552,15 @@ function Get-CeleryWorkers {
 
 # Генерация списка служб на основе конфигурации воркеров
 
+function Get-PostgresServiceName {
+    param([string]$ProjectRoot)
+    if ((Get-ErgoServicePrefix -ProjectRoot $ProjectRoot) -notlike 'ergo_st_*') {
+        $name = Get-ErgoEnvValue -Root $ProjectRoot -Name 'POSTGRES_SERVICE_WINDOWS'
+        if ($name) { return $name }
+    }
+    return Get-ErgoServiceName -Role 'postgres' -ProjectRoot $ProjectRoot
+}
+
 function Test-PostgresPortableEnabled {
 
     param([string]$ProjectRoot)
@@ -562,9 +571,7 @@ function Test-PostgresPortableEnabled {
 
     if ((Test-Path $direct) -or (Test-Path $nested)) { return $true }
 
-    $svcName = 'ergo_ms_postgres'
-    $fromEnv = Get-ErgoEnvValue -Root $ProjectRoot -Name 'POSTGRES_SERVICE_WINDOWS'
-    if ($fromEnv) { $svcName = $fromEnv }
+    $svcName = Get-PostgresServiceName -ProjectRoot $ProjectRoot
 
     $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
 
@@ -688,11 +695,7 @@ function Test-DedicatedInfraServiceName {
     ) {
         return $true
     }
-    $postgresName = Get-ErgoServiceName -Role 'postgres' -ProjectRoot $ProjectRoot
-    if ($ProjectRoot) {
-        $fromEnv = Get-ErgoEnvValue -Root $ProjectRoot -Name 'POSTGRES_SERVICE_WINDOWS'
-        if ($fromEnv) { $postgresName = $fromEnv }
-    }
+    $postgresName = Get-PostgresServiceName -ProjectRoot $ProjectRoot
     return ($Name -eq $postgresName)
 }
 
@@ -727,9 +730,7 @@ function Get-ServiceNames {
     $nginxName = Get-ErgoServiceName -Role 'nginx' -ProjectRoot $ProjectRoot
 
     if ($postgresEnabled) {
-        $postgresServiceName = Get-ErgoServiceName -Role 'postgres' -ProjectRoot $ProjectRoot
-        $fromEnv = Get-ErgoEnvValue -Root $ProjectRoot -Name 'POSTGRES_SERVICE_WINDOWS'
-        if ($fromEnv) { $postgresServiceName = $fromEnv }
+        $postgresServiceName = Get-PostgresServiceName -ProjectRoot $ProjectRoot
         $services = @($postgresServiceName) + $services
     }
 
@@ -767,6 +768,9 @@ function Get-ServiceNames {
         }
     }
 
+    if ($prefix -like 'ergo_st_*') {
+        $services = @($services | Where-Object { $_.StartsWith("${prefix}_") })
+    }
     $script:CachedServiceNames = @($services)
     $script:CachedProjectRoot = $ProjectRoot
     $script:CachedServicePrefix = $prefix

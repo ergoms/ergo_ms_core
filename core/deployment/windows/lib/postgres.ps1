@@ -15,8 +15,7 @@ function Initialize-PostgresServiceConfig {
     param([string]$Root)
     if (-not $Root) { return }
 
-    $name = Get-ErgoEnvValue -Root $Root -Name 'POSTGRES_SERVICE_WINDOWS'
-    if ($name) { $script:PostgresServiceName = $name } else { $script:PostgresServiceName = $script:PostgresServiceNameDefault }
+    $script:PostgresServiceName = Get-PostgresServiceName -ProjectRoot $Root
 
     $display = Get-ErgoEnvValue -Root $Root -Name 'POSTGRES_SERVICE_DISPLAY_NAME'
     if ($display) { $script:PostgresServiceDisplayName = $display } else { $script:PostgresServiceDisplayName = 'Ergo MS - PostgreSQL' }

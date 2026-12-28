@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -94,6 +95,21 @@ class ServiceNameParityTests(unittest.TestCase):
             with self.subTest(script=script):
                 self.assertIn(script, self.nssm)
                 self.assertIn(script, self.systemd)
+
+    def test_module_units_use_project_owner_for_all_roles(self) -> None:
+        import install_module_service as services
+
+        with (
+            tempfile.TemporaryDirectory() as raw,
+            patch.object(services, 'WRAPPERS', Path(raw)),
+            patch.object(services, 'project_owner_ids', return_value=(1123, 2345)),
+            patch.object(services, '_service_name', return_value='sample'),
+        ):
+            for kind, worker in [('api', ''), ('worker', ''), ('worker', 'catalog'), ('beat', '')]:
+                unit = services._write_systemd_unit('sample', kind, Path(raw) / 'start.sh', worker)
+                text = unit.read_text(encoding='utf-8')
+                self.assertIn('User=1123\nGroup=2345\nEnvironmentFile=', text)
+                self.assertEqual('ExecStopPost=' in text, kind == 'worker')
 
     def test_app_units_take_user_from_project_owner(self) -> None:
         self.assertIn('_systemd_project_user_block', self.systemd)

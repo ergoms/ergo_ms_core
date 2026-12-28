@@ -629,6 +629,8 @@ function Stop-AllServices {
         }
     }
 
+    if ((Get-ErgoServicePrefix -ProjectRoot $ProjectRoot) -like 'ergo_st_*') { return }
+
     if (Get-Command ergoms -ErrorAction SilentlyContinue) {
         foreach ($pair in @(Get-ModuleHostStopPairs -ProjectRoot $ProjectRoot)) {
             if (-not $pair) { continue }

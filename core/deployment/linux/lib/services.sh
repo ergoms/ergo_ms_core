@@ -389,6 +389,11 @@ stop_all() {
     stopped=$((stopped + 1))
   done
 
+  # У тестового стенда нет общих очередей, процессов модулей или npm-сеансов.
+  if [[ "$(ergo_service_prefix "$root")" == ergo_st_* ]]; then
+    return 0
+  fi
+
   # Модульные stop_commands — только если нет установленных unit'ов или какой-то ещё active.
   # Иначе после systemctl stop остаётся ложный «процесс не найден».
   if [[ -n "$root" && -d "$root" ]] && command -v ergoms >/dev/null 2>&1; then

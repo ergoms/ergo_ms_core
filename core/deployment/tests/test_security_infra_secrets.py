@@ -2,17 +2,35 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
 import _bootstrap  # noqa: F401
 
 from security.catalog import load_security_catalog
+from security import ensure_secret
 from security.checkers import _REGISTRY
 from security.checkers.db_password import run as db_password_run
 from security.checkers.llm_listen import run as llm_listen_run
 from security.checkers.search_master_key import run as search_master_key_run
+
+
+class SwarmSecretTests(unittest.TestCase):
+    def test_missing_fragment_honours_merged_and_process_values(self) -> None:
+        key = ensure_secret.BRIDGE_INTERNAL_TOKEN
+        spec = next(item for item in ensure_secret.SECRET_SPECS if item.key == key)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {key: ''}):
+            root = Path(tmp)
+            values = {'MODULE_RUNTIME': 'split'}
+            ensure = ensure_secret._ensure_one_locked
+            self.assertEqual(ensure(root, spec, values), ensure_secret.ACTION_ENV_MISSING)
+            self.assertEqual(ensure(root, spec, {**values, key: 'configured'}), ensure_secret.ACTION_ALREADY_SET)
+            self.assertEqual(os.environ[key], 'configured')
+            self.assertEqual(ensure(root, spec, values), ensure_secret.ACTION_ALREADY_SET)
+            self.assertEqual(list(root.iterdir()), [])
 
 
 class PostgresPasswordCheckerTests(unittest.TestCase):

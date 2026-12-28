@@ -13,13 +13,8 @@ POSTGRES_UNIT_PATH="/etc/systemd/system/${POSTGRES_SERVICE_NAME}.service"
 
 _postgres_init_service_config() {
   local root="$1"
-  local name display
-  name="$(_ergo_env_value "$root" 'POSTGRES_SERVICE_LINUX' 2>/dev/null || true)"
-  if [[ -n "${name:-}" ]]; then
-    POSTGRES_SERVICE_NAME="$name"
-  else
-    POSTGRES_SERVICE_NAME="$(ergo_service_name postgres "$root")"
-  fi
+  local display
+  POSTGRES_SERVICE_NAME="$(postgres_service_name "$root")"
   display="$(_ergo_env_value "$root" 'POSTGRES_SERVICE_DISPLAY_NAME' 2>/dev/null || true)"
   if [[ -n "${display:-}" ]]; then
     POSTGRES_SERVICE_DISPLAY_NAME="$display"

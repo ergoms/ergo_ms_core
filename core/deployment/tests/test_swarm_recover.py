@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 
 import _bootstrap  # noqa: F401
 
 from unittest.mock import patch
 
-from swarm_runtime import _pid_alive, swarm_listen_recoverable  # noqa: E402
+from swarm_runtime import _pid_alive, swarm_listen_recoverable, sync_on_start, sync_on_stop  # noqa: E402
 
 
 class SwarmListenRecoverTests(unittest.TestCase):
+    @patch.dict(os.environ, {'ERGO_SERVICE_PREFIX': 'ergo_st_abcd'})
+    @patch('swarm_runtime._docker')
+    @patch('swarm_runtime._stop_watch')
+    def test_test_services_leave_shared_swarm_running(self, stop_watch, docker) -> None:
+        self.assertEqual(sync_on_start(), 0)
+        self.assertEqual(sync_on_stop(), 0)
+        stop_watch.assert_not_called()
+        docker.assert_not_called()
+
     def test_bind_error_with_address_is_recoverable(self) -> None:
         error = (
             'manager stopped: failed to listen on remote API address: '
