@@ -194,11 +194,11 @@ sections:
   - name: db-migrate
     summary: Применить миграции
   - name: db-backup
-    invoke: ergoms db-backup [--database=alias]
-    summary: Снимок SQL-баз из databases.yaml в virtual_env/backups/
+    invoke: ergoms db-backup [--database=alias] [--no-prune] [--reserve-gib N]
+    summary: Сохранить базы и локальные файлы в virtual_env/backups/
   - name: db-restore
     invoke: ergoms db-restore --latest [--yes] | ergoms db-restore --from=virtual_env/backups/<метка> [--yes]
-    summary: Восстановить SQL-базы из снимка в virtual_env/backups/
+    summary: Восстановить базы и локальные файлы из снимка
   - name: install-postgres-backup-schedule
     invoke: ergoms install-postgres-backup-schedule [--uninstall]
     summary: Поставить или снять автоснимок по POSTGRES_BACKUP_SCHEDULE

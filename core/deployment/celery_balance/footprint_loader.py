@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -190,29 +190,46 @@ def _load_file(path: Path, module_hint: str) -> tuple[TaskFootprint, ...]:
     return tuple(items)
 
 
+def _queue_budget(first: TaskFootprint, other: TaskFootprint) -> TaskFootprint:
+    # До получения сообщения известна очередь, но не имя задачи. Вместимость
+    # не суммируем, а память и CPU резервируем под самый дорогой вариант.
+    return replace(
+        first,
+        pattern='',
+        task_class=max((first.task_class, other.task_class), key=tuple(CLASS_DEFAULTS).index),
+        ram_mb=max(first.ram_mb, other.ram_mb),
+        cpu_units=max(first.cpu_units, other.cpu_units),
+        gpu_required=first.gpu_required or other.gpu_required,
+        vram_mb=max(first.vram_mb, other.vram_mb),
+        max_parallel=max(first.max_parallel, other.max_parallel),
+        cpu_fallback=first.cpu_fallback and other.cpu_fallback,
+        needs_network=first.needs_network or other.needs_network,
+    )
+
+
 @lru_cache(maxsize=8)
 def load_footprints(project_root: str) -> FootprintCatalog:
     root = Path(project_root).resolve()
     catalog = ModuleCatalog.from_env(root)
     tasks: list[TaskFootprint] = []
     by_queue: dict[str, TaskFootprint] = {}
+    seen: set[tuple[str, str]] = set()
 
     for module_dir in catalog.iter_module_dirs():
         path = module_dir / FOOTPRINT_FILENAME
         if not path.is_file():
             continue
         for item in _load_file(path, module_dir.name):
+            current = by_queue.get(item.queue)
+            key = (item.queue, item.pattern)
+            if current is not None and (
+                current.module != item.module or current.placement != item.placement or key in seen
+            ):
+                _warn(t('celery_balance_footprint_queue_collision', queue=item.queue, module=item.module))
+                continue
+            seen.add(key)
             tasks.append(item)
-            if item.queue not in by_queue:
-                by_queue[item.queue] = item
-            else:
-                _warn(
-                    t(
-                        'celery_balance_footprint_queue_collision',
-                        queue=item.queue,
-                        module=item.module,
-                    )
-                )
+            by_queue[item.queue] = _queue_budget(current, item) if current else item
 
     return FootprintCatalog(tasks=tuple(tasks), by_queue=by_queue)
 

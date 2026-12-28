@@ -677,12 +677,9 @@ function Get-PostgresDbAccessDefaults {
     if (-not $name) { $name = 'ergo_ms' }
     $user = Get-PostgresYamlDefaultField -Root $Root -FieldName 'user'
     if (-not $user) { $user = 'postgres' }
-    $password = Get-PostgresYamlDefaultField -Root $Root -FieldName 'password'
-    if (-not $password) { $password = 'admin' }
     return @{
         Name     = $name
         User     = $user
-        Password = $password
     }
 }
 
@@ -692,7 +689,6 @@ function Write-PostgresDbAccessSummary {
     $access = Get-PostgresDbAccessDefaults -Root $Root
     Write-ErgomsMessage -Key 'pg_label_db' -Color Cyan -Param @{ name = $access.Name }
     Write-ErgomsMessage -Key 'pg_label_user' -Color Cyan -Param @{ user = $access.User }
-    Write-ErgomsMessage -Key 'pg_label_password' -Color Cyan -Param @{ password = $access.Password }
     Write-ErgomsMessage -Key 'pg_info_credentials_source' -Color Cyan
 }
 

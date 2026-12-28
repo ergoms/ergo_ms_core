@@ -13,10 +13,11 @@ from pathlib import Path
 
 from cli_locale import t
 from console_tags import format_console
-from env_file_loader import load_project_env, parse_env_file
+from env_file_loader import load_project_env
 from project_layout import cache_dir, ensure_dir
 
 from generate_swarm_stack import OUTPUT, ollama_bind, ollama_enabled, render_stack
+from swarm_config import prepare_worker_files, write_private_config
 
 STACK_NAME = 'ergo_workers'
 REGISTRY_NAME = 'ergo-registry'
@@ -81,77 +82,6 @@ def _docker() -> list[str] | None:
 def _run(cmd: list[str]) -> int:
     result = subprocess.run(cmd, check=False)
     return int(result.returncode)
-
-
-def _quote_env(value: str) -> str:
-    text = str(value).replace('\r', '').replace('\n', '')
-    escaped = text.replace('\\', '\\\\').replace('"', '\\"')
-    return f'"{escaped}"'
-
-
-_LOOPBACK_PROXY_KEYS = (
-    'HTTP_PROXY',
-    'HTTPS_PROXY',
-    'ALL_PROXY',
-    'http_proxy',
-    'https_proxy',
-    'all_proxy',
-)
-
-
-def _drop_loopback_proxies(env: dict[str, str]) -> None:
-    """Прокси на 127.0.0.1 есть только на этой машине. На узле Chrome из-за него сразу падает."""
-    for key in _LOOPBACK_PROXY_KEYS:
-        value = str(env.get(key) or '')
-        if '127.0.0.1' in value or 'localhost' in value:
-            env.pop(key, None)
-
-
-def _rewrite_local_hosts(node: object, manager_host: str) -> None:
-    """127.0.0.1 в databases.yaml — эта машина. На узле это уже не она."""
-    if not isinstance(node, dict):
-        return
-    host = str(node.get('host') or '').strip()
-    if host in {'127.0.0.1', 'localhost'}:
-        node['host'] = manager_host
-    for value in node.values():
-        if isinstance(value, dict):
-            _rewrite_local_hosts(value, manager_host)
-
-
-def prepare_worker_files(root: Path, manager_host: str) -> tuple[Path, Path]:
-    """Копии .env и databases.yaml в кэше. Swarm раздаёт их воркерам как config."""
-    import yaml
-
-    folder = ensure_dir(cache_dir(root) / 'swarm-config')
-    merged = load_project_env(root)
-    _drop_loopback_proxies(merged)
-    modules = root / 'modules'
-    if modules.is_dir():
-        for path in sorted(modules.glob('*/.env')):
-            merged.update(parse_env_file(path))
-    dotenv = folder / 'dotenv'
-    lines = [f'{key}={_quote_env(value)}' for key, value in sorted(merged.items())]
-    dotenv.write_text('\n'.join(lines) + '\n', encoding='utf-8')
-    databases_src = root / 'databases.yaml'
-    databases = folder / 'databases.yaml'
-    if databases_src.is_file():
-        raw = databases_src.read_text(encoding='utf-8')
-        try:
-            parsed = yaml.safe_load(raw) or {}
-        except Exception:  # noqa: BLE001
-            parsed = {}
-        if isinstance(parsed, dict):
-            _rewrite_local_hosts(parsed, manager_host)
-            databases.write_text(
-                yaml.safe_dump(parsed, allow_unicode=True, sort_keys=False),
-                encoding='utf-8',
-            )
-        else:
-            shutil.copyfile(databases_src, databases)
-    else:
-        databases.write_text('{}\n', encoding='utf-8')
-    return dotenv, databases
 
 
 def _postgres_port(databases: Path) -> str:
@@ -220,7 +150,7 @@ def write_stack(root: Path) -> Path:
         ollama_bind=bind,
         ollama_image=f'{registry}/ollama:local' if serve_on_node else '',
     )
-    OUTPUT.write_text(content, encoding='utf-8')
+    write_private_config(OUTPUT, content)
     print(format_console('ok', t('docker_swarm_stack_written', output=OUTPUT)))
     return OUTPUT
 
@@ -266,6 +196,10 @@ def cmd_push() -> int:
     if not docker:
         print(format_console('error', t('docker_not_found_short')), file=sys.stderr)
         return 1
+    from lifecycle.docker.ignore import sync_dockerfile_dockerignore
+    from lifecycle.modules.catalog import ModuleCatalog
+
+    sync_dockerfile_dockerignore(root, ModuleCatalog.from_env(root, env))
     image = f'{registry}/{IMAGE_NAME}'
     dockerfile = Path(__file__).resolve().parent / 'Dockerfile.python'
     code = _run([
@@ -315,7 +249,7 @@ def cmd_deploy() -> int:
         return 1
     stack = write_stack(root)
     _label_workers(docker)
-    code = _run([*docker, 'stack', 'deploy', '-c', str(stack), STACK_NAME])
+    code = _run([*docker, 'stack', 'deploy', '--detach=true', '-c', str(stack), STACK_NAME])
     if code != 0:
         return code
     print(format_console('ok', t('docker_swarm_deployed', stack=STACK_NAME)))
@@ -669,6 +603,10 @@ def sync_on_start() -> int:
     swarm_up = bool(registry and docker and _ensure_swarm(docker, env))
     if swarm_up and registry and docker and not _container_running(docker, REGISTRY_NAME):
         cmd_registry()
+    from lifecycle.docker.ignore import sync_dockerfile_dockerignore
+    from lifecycle.modules.catalog import ModuleCatalog
+
+    sync_dockerfile_dockerignore(root, ModuleCatalog.from_env(root, env))
     image = f'{registry}/{IMAGE_NAME}' if registry else ''
     image_ready = bool(swarm_up and image and _image_has_prepare(docker, image))
     deployed = swarm_up and image_ready and cmd_deploy() == 0

@@ -185,11 +185,11 @@ sections:
   - name: db-migrate
     summary: Apply migrations
   - name: db-backup
-    invoke: ergoms db-backup [--database=alias]
-    summary: Snapshot SQL databases from databases.yaml into virtual_env/backups/
+    invoke: ergoms db-backup [--database=alias] [--no-prune] [--reserve-gib N]
+    summary: Back up databases and local files to virtual_env/backups/
   - name: db-restore
     invoke: ergoms db-restore --latest [--yes] | ergoms db-restore --from=virtual_env/backups/<stamp> [--yes]
-    summary: Restore SQL databases from a snapshot in virtual_env/backups/
+    summary: Restore databases and local files from a snapshot
   - name: install-postgres-backup-schedule
     invoke: ergoms install-postgres-backup-schedule [--uninstall]
     summary: Install or remove the snapshot from POSTGRES_BACKUP_SCHEDULE

@@ -172,6 +172,27 @@ class ClientBuildPlanTests(unittest.TestCase):
             write_client_build_stamp(root, env)
             self.assertTrue(client_build_up_to_date(root, env))
 
+    def test_local_client_changes_invalidate_an_existing_remote_build(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _touch_module_client(root, 'demo_mod')
+            env = {'HOST_PROFILE': 'modules', 'MICROSERVICE_MODULES': 'demo_mod'}
+            entry = root / 'virtual_env/client-remotes/demo_mod/remoteEntry.js'
+            entry.parent.mkdir(parents=True)
+            entry.touch()
+            for source in ('core/client/src/shared.scss', 'modules/demo_mod/client/Page.vue'):
+                path = root / source
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('before')
+                write_client_build_stamp(root, env)
+                self.assertTrue(client_build_up_to_date(root, env))
+                path.write_text('change')
+                self.assertFalse(client_build_up_to_date(root, env))
+                path.write_text('before')
+                self.assertTrue(client_build_up_to_date(root, env))
+                path.unlink()
+                self.assertFalse(client_build_up_to_date(root, env))
+
 
 class NpmShellBuildTests(unittest.TestCase):
     def test_run_build_is_shell(self) -> None:

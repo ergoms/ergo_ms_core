@@ -216,7 +216,9 @@ def main() -> int:
         ollama_bind=args.ollama_bind,
         ollama_image=args.ollama_image,
     )
-    args.output.write_text(content, encoding='utf-8')
+    from swarm_config import write_private_config
+
+    write_private_config(args.output, content)
     if not args.quiet:
         print(t('docker_swarm_stack_written', output=args.output))
     return 0

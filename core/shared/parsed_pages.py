@@ -1,4 +1,4 @@
-"""Страницы парсера в PostgreSQL. Крупное тело сжимает сама база (pglz).
+"""Страницы парсера в PostgreSQL. Новые тела сжимаем Zstandard.
 
 Пароль подключения в журнал не пишется. Таблицу создаёт миграция ядра.
 """
@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
+
+from core.shared.page_codec import HEADER_SIZE, decode_page, decoded_size, encode_page
 
 _BINARY = (
     b'Rar!',
@@ -41,31 +43,29 @@ def upsert_page(path: str, body: bytes, *, overwrite: bool = True) -> None:
         'ON CONFLICT (path) DO NOTHING'
     )
     with _connection().cursor() as cursor:
-        cursor.execute(sql, (path, body))
+        cursor.execute(sql, (path, encode_page(body)))
 
 
 def fetch_page(path: str) -> bytes | None:
-    with _connection().cursor() as cursor:
+    with _connection().cursor(binary=True) as cursor:
         cursor.execute('SELECT body FROM core_parsed_page WHERE path = %s', (path,))
         row = cursor.fetchone()
     if row is None or row[0] is None:
         return None
-    body = row[0]
-    if isinstance(body, memoryview):
-        return body.tobytes()
-    return bytes(body)
+    return decode_page(bytes(row[0]))
 
 
 def page_size(path: str) -> int | None:
     with _connection().cursor() as cursor:
         cursor.execute(
-            'SELECT octet_length(body) FROM core_parsed_page WHERE path = %s',
-            (path,),
+            'SELECT substring(body FROM 1 FOR %s), octet_length(body) '
+            'FROM core_parsed_page WHERE path = %s',
+            (HEADER_SIZE, path),
         )
         row = cursor.fetchone()
     if row is None or row[0] is None:
         return None
-    return int(row[0])
+    return decoded_size(bytes(row[0]), int(row[1]))
 
 
 def delete_page(path: str) -> bool:

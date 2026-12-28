@@ -541,7 +541,7 @@ class WorkerImageTests(unittest.TestCase):
     def test_worker_stage_installs_pdf_reader_for_url_imports(self) -> None:
         dockerfile = Path(__file__).resolve().parents[1] / 'docker' / 'Dockerfile.python'
         worker = dockerfile.read_text(encoding='utf-8').split('FROM base AS worker', 1)[1]
-        self.assertIn("'pymupdf>=1.24.0,<1.27'", worker.split('FROM base AS runtime', 1)[0])
+        self.assertIn("'pymupdf>=1.28.2,<1.29'", worker.split('FROM base AS runtime', 1)[0])
 
     def test_worker_stage_installs_cairo(self) -> None:
         dockerfile = Path(__file__).resolve().parents[1] / 'docker' / 'Dockerfile.python'

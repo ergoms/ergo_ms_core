@@ -95,9 +95,12 @@ def _chown_tree(path: Path, uid: int, gid: int) -> None:
         os.chown(path, uid, gid, follow_symlinks=False)
         return
     for dirpath, dirnames, filenames in os.walk(path):
-        os.chown(dirpath, uid, gid)
-        for name in (*dirnames, *filenames):
-            os.chown(Path(dirpath) / name, uid, gid, follow_symlinks=False)
+        for name in ('', *dirnames, *filenames):
+            try:
+                os.chown(Path(dirpath) / name, uid, gid, follow_symlinks=False)
+            except FileNotFoundError:
+                # Пока идёт обход, завершившаяся команда может убрать свой временный файл.
+                continue
 
 
 def _tree_has_foreign_owner(path: Path, uid: int) -> bool:
@@ -111,8 +114,10 @@ def _tree_has_foreign_owner(path: Path, uid: int) -> bool:
     for dirpath, dirnames, filenames in os.walk(path):
         for name in (*dirnames, *filenames):
             try:
-                if (Path(dirpath) / name).stat().st_uid != uid:
+                if (Path(dirpath) / name).lstat().st_uid != uid:
                     return True
+            except FileNotFoundError:
+                continue
             except OSError:
                 return True
     return False
@@ -138,9 +143,13 @@ def restore_project_ownership(root: Path, path: Path) -> bool:
         return False
     result = subprocess.run(
         [sudo, *sudo_env_assignments(), 'chown', '-R', f'{uid}:{gid}', str(target)],
-        check=False,
+        check=False, stderr=subprocess.PIPE, text=True,
     )
-    return result.returncode == 0
+    if result.returncode == 0 or not _tree_has_foreign_owner(target, uid):
+        return True
+    if result.stderr:
+        sys.stderr.write(result.stderr)
+    return False
 
 
 def restore_paths_ownership(root: Path, relatives: tuple[str, ...]) -> None:

@@ -22,6 +22,7 @@ if str(_DEPLOYMENT_DIR) not in sys.path:
 
 from cli_locale import t  # noqa: E402
 from db_backup_schedule import parse_backup_schedule  # noqa: E402, F401
+from deployment_env import read_env  # noqa: E402
 from postgres_common import (  # noqa: E402
     _parse_simple_yaml_section,
     iter_database_section_names,
@@ -85,7 +86,8 @@ def list_snapshot_dirs(root: Path) -> list[Path]:
         return []
     found: list[Path] = []
     for child in base.iterdir():
-        if child.is_dir() and (child / MANIFEST_NAME).is_file():
+        if (re.fullmatch(r'\d{4}-\d{2}-\d{2}_\d{6}', child.name) and not child.is_symlink()
+                and child.is_dir() and (child / MANIFEST_NAME).is_file()):
             found.append(child)
     return sorted(found, key=lambda path: path.name)
 
@@ -107,8 +109,6 @@ def parse_backup_keep(raw: str, default: int = 7) -> int:
 
 
 def backup_keep_limit() -> int:
-    from deployment_env import read_env  # noqa: WPS433
-
     return parse_backup_keep(read_env('POSTGRES_BACKUP_KEEP', '7'))
 
 
@@ -362,10 +362,6 @@ def _find_docker_compose() -> list[str]:
 
 
 def docker_postgres_service() -> str:
-    try:
-        from deployment_env import read_env  # noqa: WPS433
-    except ImportError:
-        return 'postgres'
     return (read_env('DOCKER_SERVICE_POSTGRES', 'postgres') or 'postgres').strip() or 'postgres'
 
 
@@ -445,21 +441,26 @@ def run_docker_pg_tool(
     return subprocess.CompletedProcess(args=cmd[:6], returncode=raw.returncode, stdout=stdout, stderr=stderr)
 
 
+def pg_timeout() -> int:
+    return max(1, int(read_env('POSTGRES_BACKUP_TIMEOUT_SEC', '43200')))
+
+
 def dump_postgres(root: Path, section: dict[str, str], dest: Path, *, runtime: str) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     args = [
         '-d', section['name'],
-        '-Fc',
+        '-Z', '1',
         '--no-owner',
         '--no-acl',
     ]
     if should_use_docker_exec(section.get('host') or '', runtime):
         result = run_docker_pg_tool(
             root,
-            ['pg_dump', *args],
+            ['pg_dump', '-Fc', *args],
             user=section.get('user') or '',
             password=section.get('password') or '',
             stdout_path=dest,
+            timeout=pg_timeout(),
         )
     else:
         host = normalize_host(section.get('host') or '')
@@ -467,35 +468,40 @@ def dump_postgres(root: Path, section: dict[str, str], dest: Path, *, runtime: s
         local_args = ['-h', host]
         if port:
             local_args.extend(['-p', port])
-        local_args.extend(
-            ['-d', section['name'], '-Fc', '--no-owner', '--no-acl', '-f', str(dest)],
-        )
+        jobs = max(1, int(read_env('POSTGRES_BACKUP_JOBS', '1')))
+        fmt = ['-Fd', '-j', str(jobs)] if jobs > 1 else ['-Fc']
+        local_args.extend([*args, *fmt, '-f', str(dest)])
         result = run_local_pg_tool(
             root,
             'pg_dump',
             local_args,
             env=_pg_env(section.get('user') or '', section.get('password') or '', host),
+            timeout=pg_timeout(),
         )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or '').strip()
         if detail:
             print(detail, file=sys.stderr)
         raise BackupError(t('db_backup_tool_failed', label='pg_dump', code=result.returncode))
-    if not dest.is_file() or dest.stat().st_size == 0:
+    header = dest / 'toc.dat' if dest.is_dir() else dest
+    if not header.is_file() or header.stat().st_size == 0:
         raise BackupError(t('db_backup_empty_dump', alias=section['alias']))
 
 
 def restore_postgres(root: Path, section: dict[str, str], source: Path, *, runtime: str) -> None:
-    if not source.is_file():
+    if not source.is_file() and not (source / 'toc.dat').is_file():
         raise BackupError(t('db_backup_dump_missing', path=str(source)))
     args = ['--clean', '--if-exists', '--no-owner', '--no-acl', '-d', section['name']]
     if should_use_docker_exec(section.get('host') or '', runtime):
+        if source.is_dir():
+            raise BackupError(t('db_backup_local_required'))
         result = run_docker_pg_tool(
             root,
             ['pg_restore', *args],
             user=section.get('user') or '',
             password=section.get('password') or '',
             stdin_path=source,
+            timeout=pg_timeout(),
         )
     else:
         host = normalize_host(section.get('host') or '')
@@ -509,6 +515,7 @@ def restore_postgres(root: Path, section: dict[str, str], source: Path, *, runti
             'pg_restore',
             local_args,
             env=_pg_env(section.get('user') or '', section.get('password') or '', host),
+            timeout=pg_timeout(),
         )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or '').strip()

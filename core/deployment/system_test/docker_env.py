@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 import subprocess
+from ipaddress import IPv4Network
+from pathlib import Path
+
+import yaml
 
 from project_layout import ensure_dir
 from scenario_test.ports import pick_scenario_ports
@@ -13,6 +18,18 @@ from service_names import PREFIX_ENV
 from .environment import venv_python
 from .http import wait_http
 from .worktree_env import HostWorktreeEnvironment
+
+
+def configure_test_subnet(compose: Path, subnet: str) -> None:
+    """Для хостов с исчерпанным пулом Docker задаёт сеть только в тестовой копии."""
+    if not subnet:
+        return
+    network = IPv4Network(subnet)
+    if not network.is_private or not 24 <= network.prefixlen <= 28 or network.is_loopback or network.is_link_local:
+        raise ValueError(f'Тестовой сети Docker нужна частная подсеть от /24 до /28, получено {network}')
+    data = yaml.safe_load(compose.read_text(encoding='utf-8'))
+    data['networks']['ergo_net']['ipam'] = {'config': [{'subnet': str(network)}]}
+    compose.write_text(yaml.safe_dump(data, sort_keys=False), encoding='utf-8')
 
 
 class SkipEnvironment(RuntimeError):
@@ -43,6 +60,10 @@ class DockerEnvironment(HostWorktreeEnvironment):
         if not python.is_file():
             raise RuntimeError(f'нет venv python в worktree: {python}')
         self._write_throwaway_config()
+        configure_test_subnet(
+            self.tree_root / 'core/deployment/docker/docker-compose.yml',
+            os.environ.get('ERGO_SYSTEM_TEST_DOCKER_SUBNET', '').strip(),
+        )
         self._seed_poetry_volume()
         result = self.run_ergoms('docker-init', timeout=7200)
         self._store_cmd_log('docker-init', result)
@@ -99,7 +120,7 @@ class DockerEnvironment(HostWorktreeEnvironment):
         if self._configured:
             if self.tree_root.is_dir():
                 try:
-                    self.run_ergoms('docker-down', '-v', '--remove-orphans', timeout=1800)
+                    self.run_ergoms('docker-down', '--', '-v', '--remove-orphans', timeout=1800)
                 except Exception:
                     pass
             self._force_remove_prefix_containers()
@@ -119,7 +140,12 @@ class DockerEnvironment(HostWorktreeEnvironment):
             (name for name in names if name.endswith('_poetry_venv') and not name.startswith('ergo_st_')),
             '',
         )
-        subprocess.run(['docker', 'volume', 'create', dest], capture_output=True, check=False)
+        subprocess.run(
+            ['docker', 'volume', 'create',
+             '--label', f'com.docker.compose.project={self.prefix}',
+             '--label', 'com.docker.compose.volume=poetry_venv', dest],
+            capture_output=True, check=True,
+        )
         if source:
             subprocess.run(
                 [

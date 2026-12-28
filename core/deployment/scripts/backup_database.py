@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 if str(_DEPLOYMENT_DIR) not in sys.path:
     sys.path.insert(0, str(_DEPLOYMENT_DIR))
 
+from backup_snapshot import backup_lock, check_section, section_info, staging_directory  # noqa: E402
 from cli_locale import t  # noqa: E402
 from console_tags import configure_stdio_utf8, format_console  # noqa: E402
 from db_backup_common import (  # noqa: E402
@@ -29,7 +31,6 @@ from db_backup_common import (  # noqa: E402
     dump_section,
     latest_snapshot_dir,
     load_sql_sections,
-    new_snapshot_dir,
     prune_old_snapshots,
     read_manifest,
     resolve_snapshot_dir,
@@ -38,7 +39,7 @@ from db_backup_common import (  # noqa: E402
     write_manifest,
 )
 from deployment_env import get_ergo_db, read_env  # noqa: E402
-from media_backup import archive_media, restore_media  # noqa: E402
+from media_backup import archive_media, check_media, restore_media  # noqa: E402
 
 
 def _log(level: str, message: str) -> None:
@@ -58,7 +59,7 @@ def _confirm(prompt: str) -> bool:
     return answer in {'y', 'yes', 'д', 'да'}
 
 
-def run_backup(root: Path, *, only_alias: str | None) -> int:
+def run_backup(root: Path, *, only_alias: str | None, no_prune: bool = False, reserve_gib: int = 0) -> int:
     ergo_db = get_ergo_db()
     runtime = _runtime()
     try:
@@ -66,13 +67,37 @@ def run_backup(root: Path, *, only_alias: str | None) -> int:
     except BackupError as exc:
         _log('error', str(exc))
         return 1
-    stamp = snapshot_stamp()
-    snapshot = new_snapshot_dir(root, stamp)
+    try:
+        with backup_lock(root) as base:
+            stamp = snapshot_stamp()
+            with staging_directory(base, stamp) as snapshot:
+                _write_snapshot(root, snapshot, stamp, sections, ergo_db, runtime, reserve_gib)
+            _log('ok', t('db_backup_done', path=str(base / stamp)))
+            if no_prune:
+                return 0
+            keep = backup_keep_limit()
+            removed = prune_old_snapshots(root, keep)
+            if removed:
+                _log('info', t('db_backup_pruned', count=len(removed), keep=keep))
+            elif keep > 0:
+                _log('info', t('db_backup_keep_info', keep=keep))
+    except subprocess.TimeoutExpired as exc:
+        _log('error', t('db_backup_timeout', seconds=exc.timeout))
+        return 1
+    except (BackupError, OSError, ValueError) as exc:
+        _log('error', str(exc))
+        return 1
+    return 0
+
+
+def _write_snapshot(
+    root: Path, snapshot: Path, stamp: str, sections: list, ergo_db: str, runtime: str, reserve_gib: int,
+) -> None:
     created = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    ok_sections: list[dict[str, str]] = []
+    manifest = build_manifest(created_at=created, ergo_db=ergo_db, ergo_runtime=runtime, sections=sections)
     _log('info', t('db_backup_start', stamp=stamp, mode=ergo_db))
-    for section in sections:
-        dest = snapshot / dump_filename(section['alias'], section['engine'])
+    for section, item in zip(sections, manifest['sections'], strict=True):
+        dest = snapshot / item['filename']
         _log(
             'info',
             t(
@@ -82,25 +107,11 @@ def run_backup(root: Path, *, only_alias: str | None) -> int:
                 name=section.get('name') or dest.name,
             ),
         )
-        try:
-            dump_section(root, section, dest, runtime=runtime)
-        except BackupError as exc:
-            _log('error', str(exc))
-            return 1
-        size_mb = dest.stat().st_size / (1024 * 1024) if dest.is_file() else 0.0
+        dump_section(root, section, dest, runtime=runtime)
+        item.update(section_info(dest))
+        size_mb = item['bytes'] / (1024 * 1024)
         _log('ok', t('db_backup_section_ready', alias=section['alias'], size_mb=f'{size_mb:.1f}'))
-        ok_sections.append(section)
-    manifest = build_manifest(
-        created_at=created,
-        ergo_db=ergo_db,
-        ergo_runtime=runtime,
-        sections=ok_sections,
-    )
-    try:
-        media_info = archive_media(root, snapshot)
-    except BackupError as exc:
-        _log('error', str(exc))
-        return 1
+    media_info = archive_media(root, snapshot, reserve_gib=reserve_gib)
     manifest['media'] = media_info
     if media_info.get('present'):
         _log(
@@ -114,14 +125,6 @@ def run_backup(root: Path, *, only_alias: str | None) -> int:
     else:
         _log('skip', t('db_backup_media_absent'))
     write_manifest(snapshot, manifest)
-    _log('ok', t('db_backup_done', path=str(snapshot)))
-    keep = backup_keep_limit()
-    removed = prune_old_snapshots(root, keep)
-    if keep > 0 and removed:
-        _log('info', t('db_backup_pruned', count=len(removed), keep=keep))
-    elif keep > 0:
-        _log('info', t('db_backup_keep_info', keep=keep))
-    return 0
 
 
 def _select_restore_dir(root: Path, *, latest: bool, from_path: str) -> Path | None:
@@ -160,7 +163,10 @@ def run_restore(
     except BackupError as exc:
         _log('error', str(exc))
         return 1
-    items = [item for item in manifest['sections'] if isinstance(item, dict)]
+    items = manifest['sections']
+    if not items or not all(isinstance(item, dict) and item.get('alias') for item in items):
+        _log('error', t('db_backup_manifest_invalid', path=str(snapshot)))
+        return 1
     if only_alias:
         items = [item for item in items if item.get('alias') == only_alias]
         if not items:
@@ -172,6 +178,14 @@ def run_restore(
         if not _confirm(t('db_restore_confirm') + ' '):
             _log('warning', t('db_restore_cancelled'))
             return 1
+    media_info = manifest.get('media')
+    try:
+        for item in items:
+            check_section(snapshot, item)
+        check_media(snapshot, media_info)
+    except (BackupError, OSError, ValueError, TypeError, KeyError) as exc:
+        _log('error', str(exc))
+        return 1
     ergo_db = get_ergo_db()
     runtime = _runtime()
     try:
@@ -190,14 +204,16 @@ def run_restore(
         _log('info', t('db_restore_section', alias=alias, engine=section['engine']))
         try:
             restore_section(root, section, source, runtime=runtime)
-        except BackupError as exc:
+        except subprocess.TimeoutExpired as exc:
+            _log('error', t('db_backup_timeout', seconds=exc.timeout))
+            return 1
+        except (BackupError, OSError, ValueError) as exc:
             _log('error', str(exc))
             return 1
         _log('ok', t('db_restore_section_ready', alias=alias))
-    media_info = manifest.get('media') if isinstance(manifest.get('media'), dict) else None
     try:
-        restore_media(root, snapshot, media_info)
-    except BackupError as exc:
+        restore_media(root, snapshot, media_info, verified=True)
+    except (BackupError, OSError) as exc:
         _log('error', str(exc))
         return 1
     if media_info and media_info.get('present'):
@@ -215,6 +231,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default='backup',
         help=t('db_backup_cli_action'),
     )
+    parser.add_argument('--no-prune', action='store_true', help=t('db_backup_no_prune'))
+    parser.add_argument('--reserve-gib', type=int, default=0, help=t('db_backup_reserve'))
     parser.add_argument('--database', dest='database', default='', help=t('db_backup_cli_database'))
     parser.add_argument('--from', dest='from_path', default='', help=t('db_restore_cli_from'))
     parser.add_argument('--latest', action='store_true', help=t('db_restore_cli_latest'))
@@ -241,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
             yes=bool(args.yes),
             only_alias=alias,
         )
-    return run_backup(PROJECT_ROOT, only_alias=alias)
+    return run_backup(PROJECT_ROOT, only_alias=alias, no_prune=args.no_prune, reserve_gib=args.reserve_gib)
 
 
 if __name__ == '__main__':

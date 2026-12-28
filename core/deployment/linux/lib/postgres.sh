@@ -162,13 +162,11 @@ _postgres_db_access_field() {
 
 _postgres_db_access_summary() {
   local root="$1"
-  local db_name db_user db_password
+  local db_name db_user
   db_name="$(_postgres_db_access_field "$root" name ergo_ms)"
   db_user="$(_postgres_db_access_field "$root" user postgres)"
-  db_password="$(_postgres_db_access_field "$root" password admin)"
   write_ergoms_message pg_label_db cyan "" "name=$db_name"
   write_ergoms_message pg_label_user cyan "" "user=$db_user"
-  write_ergoms_message pg_label_password cyan "" "password=$db_password"
   write_ergoms_message pg_info_credentials_source cyan
 }
 

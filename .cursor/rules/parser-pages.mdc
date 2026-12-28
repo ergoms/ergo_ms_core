@@ -12,7 +12,7 @@ alwaysApply: false
 - Каталог в media: `<модуль>/<источник>/pages/`
 - Имя файла строится из адреса. Тот же адрес перезаписывает прежний файл
 - Запись через `store_parsed_page` в `src/core/utils/page_store.py`, дальше media_api
-- Зона `mode: database` кладёт тело в PostgreSQL (`core_parsed_page`, сжатие `pglz`). Путь тот же. Архив и PDF в этой зоне остаются файлами
+- Зона `mode: database` кладёт тело в PostgreSQL (`core_parsed_page`, Zstandard уровня 9 с контрольной суммой). Путь тот же. Архив и PDF в этой зоне остаются файлами
 - Снимок, который уже лежит в базе или файлом в media, повторно не копировать
 
 ## Запрещено

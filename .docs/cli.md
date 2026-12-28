@@ -120,7 +120,19 @@ ergoms client-check
 ergoms build-all
 ```
 
-Первые три команды создают и применяют миграции. `db-backup` пишет снимок всех SQL-секций из `databases.yaml` в `virtual_env/backups/<метка>/` (portable Postgres, системный Postgres, SQLite, Docker; MySQL и MSSQL — если утилиты есть в PATH). Сколько снимков хранить и как часто делать автоснимок задаётся в `env/postgres.env`: `POSTGRES_BACKUP_KEEP` и `POSTGRES_BACKUP_SCHEDULE` (`off`, `true` = каждый день в 03:00, `HH:MM`, `every 6h`, `weekly sun 03:00`). После смены расписания выполните `ergoms install-postgres-backup-schedule` (то же делают `install-postgres` и `install-services`). Одна секция: `ergoms db-backup --database=default`. Восстановление: `ergoms db-restore --latest` или `ergoms db-restore --from=virtual_env/backups/<метка>`; без `--yes` команда спрашивает подтверждение. `client-build` собирает то, что отдаёт этот хост (оболочку `core/client/dist` и/или federated remotes) и при `ERGO_PROXY=nginx` пересобирает сайт-конфиг nginx и делает reload; `client-check` — полный прогон lint/i18n/build/a11y с логами в `logs/client-check/`; `build-all` собирает клиент и статику Django.
+Первые три команды создают и применяют миграции.
+
+`ergoms db-backup` сохраняет SQL-базы из `databases.yaml` и локальные файлы из `MEDIA_STORAGE_PATH` (по умолчанию `media/`) в `virtual_env/backups/<метка>/`. Поддерживаются portable и системный PostgreSQL, SQLite и Docker. Для MySQL и MSSQL нужны утилиты в PATH. Параметр `--database=default` ограничивает выбор баз одной секцией. Файлы также войдут в снимок. Флаг `--no-prune` сохраняет все предыдущие снимки. Параметр `--reserve-gib N` оставляет N ГиБ свободными при копировании файлов после выгрузки баз.
+
+Команда публикует снимок после записи всех данных и `manifest.json`. При ошибке она удаляет свой временный каталог. После аварийного завершения его уберёт следующий запуск под блокировкой. Неизменившиеся файлы в соседних снимках могут иметь общие жёсткие ссылки. Не меняйте содержимое снимков вручную. Рабочие файлы хранятся отдельно.
+
+В `env/postgres.env` задаются число хранимых снимков `POSTGRES_BACKUP_KEEP` (0 отключает удаление) и расписание `POSTGRES_BACKUP_SCHEDULE` (`off`, `true` для ежедневного запуска в 03:00, `HH:MM`, `every 6h` или `weekly sun 03:00`). После изменения расписания выполните `ergoms install-postgres-backup-schedule`. Эту команду также вызывают `install-postgres` и `install-services`.
+
+Лимит времени для каждого запуска pg_dump и pg_restore задаётся в секундах через `POSTGRES_BACKUP_TIMEOUT_SEC` (по умолчанию 43 200). При `POSTGRES_BACKUP_JOBS=1` pg_dump создаёт один файл. При большем значении локальный pg_dump пишет в каталог несколькими процессами. Для такого снимка понадобится локальный pg_restore.
+
+Для восстановления выполните `ergoms db-restore --latest` или `ergoms db-restore --from=virtual_env/backups/<метка>`. Команда запрашивает подтверждение, если не указан `--yes`. До перезаписи данных она сверяет доступные контрольные суммы. Старые архивы `media.tar.gz` также поддерживаются.
+
+`client-build` собирает то, что отдаёт этот хост (оболочку `core/client/dist` и/или federated remotes) и при `ERGO_PROXY=nginx` пересобирает сайт-конфиг nginx и делает reload; `client-check` — полный прогон lint/i18n/build/a11y с логами в `logs/client-check/`; `build-all` собирает клиент и статику Django.
 
 ## Зависимости и первичная настройка {#зависимости-и-первичная-настройка}
 

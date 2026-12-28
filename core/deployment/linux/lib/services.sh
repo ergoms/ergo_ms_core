@@ -170,6 +170,11 @@ _kill_ergo_skip_pids_ancestor_chain() {
 _cmdline_is_keep_alive() {
   local c="$1"
   [[ -n "$c" ]] || return 1
+  # tee — сосед команды stop, а не её предок. Если закрыть канал, Python
+  # завершится с кодом 120 при записи сводки даже при штатной остановке.
+  [[ "$c" =~ ^([^[:space:]]*/)?tee[[:space:]]+-a[[:space:]] ]] && return 0
+  # Тестовый проект имеет собственные службы и сам завершает их в teardown.
+  [[ "$c" == *"/run_system_test.py "* || "$c" == *"ergo_ms.sh system-test"* ]] && return 0
   [[ "$c" == *"ergo-keep-alive"* ]] && return 0
   return 1
 }

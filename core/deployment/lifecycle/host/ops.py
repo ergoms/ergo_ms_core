@@ -565,6 +565,18 @@ def _git_head(repo_dir: Path) -> str:
     return (result.stdout or '').strip()
 
 
+def _client_sources(source: Path):
+    if source.is_file():
+        yield source
+        return
+    for folder, dirs, files in os.walk(source):
+        dirs[:] = sorted(set(dirs) - {'node_modules', 'dist', '.git', '__pycache__', '.vite'})
+        for name in sorted(files):
+            path = Path(folder) / name
+            if path.is_file() and not path.is_symlink():
+                yield path
+
+
 def client_build_fingerprint(project_root: Path, raw_env: dict[str, str]) -> str:
     digest = hashlib.sha256()
     for path in npm_deps_input_paths(project_root):
@@ -577,17 +589,16 @@ def client_build_fingerprint(project_root: Path, raw_env: dict[str, str]) -> str
     # Любые CLIENT_* из env сверх списка
     for key in sorted(k for k in raw_env if k.startswith('CLIENT_') and k not in _CLIENT_BUILD_ENV_KEYS):
         digest.update(f'{key}={raw_env.get(key, "")}\n'.encode('utf-8'))
-    # Код клиента / модулей: commit submodule, иначе setup/deploy после pull не пропустит build
-    digest.update(f'client_head={_git_head(project_root / "core" / "client")}\n'.encode('utf-8'))
-    modules = project_root / 'modules'
-    if modules.is_dir():
-        for client_dir in sorted(modules.glob('*/client')):
-            if not client_dir.is_dir():
-                continue
-            mod_root = client_dir.parent
-            digest.update(
-                f'module_client_head={mod_root.name}:{_git_head(mod_root)}\n'.encode('utf-8')
-            )
+    # HEAD не отражает локальные правки, новые и удалённые исходники.
+    client = project_root / 'core/client'
+    inputs = [client / name for name in ('src', 'scripts', 'public')]
+    inputs.extend(client.glob('*.config.*'))
+    inputs.append(client / 'index.html')
+    inputs.extend((project_root / 'modules').glob('*/client'))
+    for source in sorted(inputs):
+        for path in _client_sources(source):
+            digest.update(path.relative_to(project_root).as_posix().encode('utf-8'))
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
 

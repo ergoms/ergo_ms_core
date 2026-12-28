@@ -112,7 +112,16 @@ def prepare_session_log(command: str, project_root: Path | None = None) -> Path 
         f'----------\n'
     )
     try:
-        with path.open('a', encoding='utf-8') as handle:
+        private = key == 'SETUP_FULL' and os.name == 'posix'
+
+        def open_log(name: str, flags: int) -> int:
+            if private:
+                return os.open(name, flags | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+            return os.open(name, flags, 0o666)
+
+        with open(path, 'a', encoding='utf-8', opener=open_log) as handle:
+            if private:
+                os.fchmod(handle.fileno(), 0o600)
             handle.write(header)
     except OSError:
         # Журнал занят (Start-Transcript, другой процесс). Сессия идёт только в консоль.

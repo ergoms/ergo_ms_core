@@ -11,5 +11,5 @@ def load_tests(loader, tests, pattern):
         tests.addTest(unittest.FunctionTestCase(unavailable))
     else:
         # A separate loader preserves the caller's discovery root.
-        tests.addTests(unittest.TestLoader().discover(str(directory), pattern='test_install_dependency_closure.py'))
+        tests.addTests(unittest.TestLoader().discover(str(directory), pattern='test_install*.py'))
     return tests

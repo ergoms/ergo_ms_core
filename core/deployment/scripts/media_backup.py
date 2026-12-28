@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import hashlib
 import tarfile
 from pathlib import Path
 from typing import Any
 
+from backup_snapshot import sha256_file
 from cli_locale import t
 from db_backup_common import BackupError
 from deployment_env import read_env
+from media_snapshot import INDEX, check_media_tree, copy_media_tree, restore_media_tree
 
 MEDIA_ARCHIVE = 'media.tar.gz'
 
@@ -21,7 +22,7 @@ def resolve_media_dir(root: Path) -> Path:
     return root / 'media'
 
 
-def archive_media(root: Path, snapshot: Path) -> dict[str, Any]:
+def archive_media(root: Path, snapshot: Path, *, reserve_gib: int = 0) -> dict[str, Any]:
     media = resolve_media_dir(root)
     if not media.is_dir():
         return {'present': False, 'filename': '', 'sha256': '', 'file_count': 0, 'bytes': 0}
@@ -29,38 +30,40 @@ def archive_media(root: Path, snapshot: Path) -> dict[str, Any]:
     resolved_media = media.resolve()
     if resolved_media == resolved_root or resolved_media in resolved_root.parents:
         raise BackupError(t('db_backup_media_unsafe'))
-    dest = snapshot / MEDIA_ARCHIVE
-    count = 0
-    with tarfile.open(dest, 'w:gz') as archive:
-        for path in sorted(media.rglob('*')):
-            if not path.is_file() or path.is_symlink():
-                continue
-            rel = path.relative_to(media).as_posix()
-            archive.add(path, arcname=rel, recursive=False)
-            count += 1
-    digest = hashlib.sha256(dest.read_bytes()).hexdigest()
-    return {
-        'present': True,
-        'filename': MEDIA_ARCHIVE,
-        'sha256': digest,
-        'file_count': count,
-        'bytes': dest.stat().st_size,
-    }
+    if snapshot.resolve().is_relative_to(resolved_media):
+        raise BackupError(t('db_backup_media_unsafe'))
+    return copy_media_tree(root, snapshot, resolved_media, reserve_gib)
 
 
-def restore_media(root: Path, snapshot: Path, media_info: dict[str, Any] | None) -> None:
+def check_media(snapshot: Path, media_info: dict[str, Any] | None) -> None:
     if not media_info or not media_info.get('present'):
         return
     filename = str(media_info.get('filename') or '')
+    if filename == INDEX:
+        check_media_tree(snapshot, media_info)
+        return
     if filename != MEDIA_ARCHIVE:
         raise BackupError(t('db_backup_media_invalid'))
     archive_path = snapshot / filename
     if not archive_path.is_file():
         raise BackupError(t('db_backup_media_missing'))
-    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    digest = sha256_file(archive_path)
     if digest != str(media_info.get('sha256') or ''):
         raise BackupError(t('db_backup_media_checksum'))
+
+
+def restore_media(
+    root: Path, snapshot: Path, media_info: dict[str, Any] | None, *, verified: bool = False,
+) -> None:
+    if not media_info or not media_info.get('present'):
+        return
+    if not verified:
+        check_media(snapshot, media_info)
     media = resolve_media_dir(root)
+    if media_info['filename'] == INDEX:
+        restore_media_tree(snapshot, media)
+        return
+    archive_path = snapshot / MEDIA_ARCHIVE
     media.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, 'r:gz') as archive:
         for member in archive.getmembers():

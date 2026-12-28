@@ -850,7 +850,7 @@ def _ensure_pg_trgm_in_core(exec_sql, root: Path, dbname: str) -> None:
 
 
 def print_db_access_summary(root: Path, port: int | None = None) -> None:
-    """Печатает имя БД и учётные данные (databases.yaml default или встроенные)."""
+    """Печатает адрес подключения без пароля."""
     defaults = load_db_defaults(root)
     port_i = effective_portable_port(root, port)
     host = defaults.get('host') or 'localhost'
@@ -862,7 +862,6 @@ def print_db_access_summary(root: Path, port: int | None = None) -> None:
             host=host,
             port=port_i,
             user=defaults['user'],
-            password=defaults['password'],
         ),
     ))
 
