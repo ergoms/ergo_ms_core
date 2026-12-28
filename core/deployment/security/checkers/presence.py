@@ -39,18 +39,16 @@ def nonempty_outside_dev(
             )
         regexes = (values.get('CORS_ALLOWED_ORIGIN_REGEXES') or '').strip()
         if regexes:
-            sev = 'error' if control.violation == 'error' else 'warning'
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=sev,
+                severity=control.violation_severity,
                 message='на maximum нужны явные origins; regex-шаблоны запрещены профилем',
             )
-        sev = 'error' if control.violation == 'error' else 'warning'
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=sev,
+            severity=control.violation_severity,
             message=f'{env_key} пуст (уровень {level} требует явный список)',
         )
 
@@ -72,11 +70,10 @@ def nonempty_outside_dev(
                     severity='ok',
                     message='CORS_ALLOWED_ORIGIN_REGEXES задан',
                 )
-        sev = 'error' if control.violation == 'error' else 'warning'
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=sev,
+            severity=control.violation_severity,
             message=f'{env_key} пуст (уровень {level} требует список всегда)',
         )
 
@@ -107,10 +104,9 @@ def nonempty_outside_dev(
                 message='CORS_ALLOWED_ORIGIN_REGEXES задан',
             )
 
-    sev = 'error' if control.violation == 'error' else 'warning'
     return Finding(
         control_id=control.id,
         title=control.title,
-        severity=sev,
+        severity=control.violation_severity,
         message=f'{env_key} пуст при ERGO_ENV={deploy}',
     )

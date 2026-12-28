@@ -7,7 +7,6 @@ from __future__ import annotations
 import os
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -22,6 +21,8 @@ if str(SCRIPTS_DIR) not in sys.path:
 if str(DEPLOYMENT_DIR) not in sys.path:
     sys.path.insert(0, str(DEPLOYMENT_DIR))
 
+from database_sections import parse_database_section  # noqa: E402
+from download_cache import download_with_curl  # noqa: E402
 from cli_locale import t  # noqa: E402
 from console_tags import format_console  # noqa: E402
 
@@ -296,29 +297,6 @@ def _download_once(url: str, destination: Path) -> None:
         raise RuntimeError(t('postgres_download_too_small', url=url))
 
 
-def _download_with_curl(url: str, destination: Path) -> bool:
-    curl_exe = shutil.which('curl')
-    if not curl_exe:
-        return False
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        result = subprocess.run(
-            [
-                curl_exe, '-L', '--fail', '--retry', '3', '--retry-delay', '2',
-                '-A', DOWNLOAD_USER_AGENT, '-o', str(destination), url,
-            ],
-            capture_output=True,
-            check=False,
-        )
-    except OSError:
-        return False
-    return (
-        result.returncode == 0
-        and destination.is_file()
-        and destination.stat().st_size >= 1024
-    )
-
-
 def _download(url: str, destination: Path, *, fallback_urls: tuple[str, ...] = ()) -> None:
     last_error: Exception | None = None
     for candidate in (url, *fallback_urls):
@@ -330,7 +308,7 @@ def _download(url: str, destination: Path, *, fallback_urls: tuple[str, ...] = (
             last_error = exc
             print(format_console('warning', t('postgres_download_failed', exc=exc)))
             destination.unlink(missing_ok=True)
-        if _download_with_curl(candidate, destination):
+        if download_with_curl(candidate, destination, user_agent=DOWNLOAD_USER_AGENT):
             return
     raise RuntimeError(
         t('postgres_download_archive_failed', last_error=last_error)
@@ -434,38 +412,6 @@ def iter_database_section_names(text: str) -> list[str]:
     return names
 
 
-def _parse_simple_yaml_section(text: str, section: str) -> dict[str, str]:
-    """Минимальный разбор секции databases.yaml без PyYAML."""
-    lines = text.splitlines()
-    in_databases = False
-    in_section = False
-    section_indent = -1
-    result: dict[str, str] = {}
-    for raw in lines:
-        if not raw.strip() or raw.lstrip().startswith('#'):
-            continue
-        indent = len(raw) - len(raw.lstrip(' '))
-        stripped = raw.strip()
-        if stripped == 'databases:':
-            in_databases = True
-            in_section = False
-            continue
-        if not in_databases:
-            continue
-        if indent == 2 and stripped.endswith(':'):
-            name = stripped[:-1].strip()
-            in_section = name == section
-            section_indent = indent
-            continue
-        if in_section and indent > section_indent and ':' in stripped:
-            key, _, value = stripped.partition(':')
-            value = value.strip().strip('"').strip("'")
-            result[key.strip()] = value
-        elif in_section and indent <= section_indent and stripped.endswith(':'):
-            break
-    return result
-
-
 def load_db_defaults(root: Path) -> dict[str, str]:
     path = root / 'databases.yaml'
     defaults = {
@@ -478,7 +424,7 @@ def load_db_defaults(root: Path) -> dict[str, str]:
     if not path.is_file():
         return defaults
     text = path.read_text(encoding='utf-8')
-    section = _parse_simple_yaml_section(text, 'default')
+    section = parse_database_section(text, 'default')
     for key in ('name', 'user', 'password', 'host', 'port'):
         if section.get(key):
             defaults[key] = section[key]
@@ -492,7 +438,7 @@ def load_extra_db_sections(root: Path) -> list[dict[str, str]]:
     text = path.read_text(encoding='utf-8')
     extras: list[dict[str, str]] = []
     for section_name in ('celery', 'celery_worker', 'celery_beat'):
-        section = _parse_simple_yaml_section(text, section_name)
+        section = parse_database_section(text, section_name)
         if section.get('name') and section.get('user') and section.get('password'):
             extras.append({
                 'name': section['name'],

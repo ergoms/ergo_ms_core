@@ -3,11 +3,35 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 
 from project_layout import cache_downloads_dir, ensure_dir
 
 MIN_CACHED_ARCHIVE_BYTES = 1024
+
+
+def download_with_curl(url: str, destination: Path, *, user_agent: str) -> bool:
+    curl_exe = shutil.which('curl')
+    if not curl_exe:
+        return False
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        result = subprocess.run(
+            [
+                curl_exe, '-L', '--fail', '--retry', '3', '--retry-delay', '2',
+                '-A', user_agent, '-o', str(destination), url,
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return (
+        result.returncode == 0
+        and destination.is_file()
+        and destination.stat().st_size >= MIN_CACHED_ARCHIVE_BYTES
+    )
 
 
 def cached_archive_path(root: Path, package_name: str, filename: str) -> Path:

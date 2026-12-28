@@ -15,10 +15,6 @@ from security.compare import env_truthy
 from security.report import Finding
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def _truthy(values: Mapping[str, str], key: str) -> bool:
     return env_truthy(values.get(key)) is True
 
@@ -65,7 +61,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=f'ERGO_JUPYTER={jupyter_mode}, уровень {level} требует none',
             )
         return Finding(
@@ -91,7 +87,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=(
                     f'режим доступа {access} без API_JUPYTER_TOKEN '
                     f'(уровень {level})'
@@ -109,21 +105,21 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=f'режим lan недопустим на уровне {level} (только local или nginx)',
             )
         if access == 'nginx' and not has_token:
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message='режим nginx без API_JUPYTER_TOKEN',
             )
         if access == 'nginx' and not effective_jupyter_behind_nginx(values):
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message='режим nginx требует ERGO_PROXY=nginx (или NGINX_ENABLED=true)',
             )
         return Finding(

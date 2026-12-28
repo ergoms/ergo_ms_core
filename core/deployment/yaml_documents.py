@@ -26,3 +26,11 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 
 def load_unique_yaml(text):
     return yaml.load(text, Loader=_UniqueKeyLoader)
+
+
+def as_string_list(value: object) -> list[str]:
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [item.strip() for item in value if isinstance(item, str) and item.strip()]

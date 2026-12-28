@@ -384,8 +384,14 @@ function Execute-CommandString {
         try {
             $allArgs = ($CommandString -split '\s+') + $UserArgs
             $mainCmd = $allArgs[0]
-            $cmdArgs = $allArgs[1..($allArgs.Length-1)]
-            & $mainCmd $cmdArgs
+            if ($mainCmd -eq 'node') {
+                Add-PortableNodejsToPath -Root $ProjectRoot | Out-Null
+            }
+            $cmdArgs = @($allArgs | Select-Object -Skip 1)
+            & $mainCmd @cmdArgs
+            if ($mainCmd -eq 'node' -and $LASTEXITCODE -ne 0) {
+                exit $LASTEXITCODE
+            }
         }
         finally {
             Pop-Location

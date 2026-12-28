@@ -19,7 +19,8 @@ from lifecycle.steps.base import DeploymentStep, StepResult  # noqa: E402
 
 
 def git_head(path: Path) -> str:
-    if not path.is_dir():
+    # Без собственного .git (файла или каталога) Git найдёт родительский репозиторий.
+    if not (path / '.git').exists():
         return ''
     result = subprocess.run(
         ['git', '-C', str(path), 'rev-parse', 'HEAD'],

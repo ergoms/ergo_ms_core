@@ -75,16 +75,20 @@ class SystemEnvironmentCleanupTests(unittest.TestCase):
     def test_host_download_cache_is_owned_by_the_test_tree(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
-            source = workspace / 'virtual_env/cache/downloads'
-            source.mkdir(parents=True)
-            (source / 'runtime.zip').write_bytes(b'archive')
+            caches = ('downloads', 'poetry/artifacts', 'npm/_cacache')
+            for name in caches:
+                source = workspace / 'virtual_env/cache' / name
+                source.mkdir(parents=True)
+                (source / 'runtime.zip').write_bytes(b'archive')
             env = HostWorktreeEnvironment(workspace, workspace / 'run', 'ergo_st_cache')
             env.tree_root.mkdir(parents=True)
             env._link_download_cache()
-            target = env.tree_root / 'virtual_env/cache/downloads'
-            self.assertNotEqual(source.resolve(), target.resolve())
-            (target / 'runtime.zip').unlink()
-            self.assertEqual((source / 'runtime.zip').read_bytes(), b'archive')
+            for name in caches:
+                source = workspace / 'virtual_env/cache' / name
+                target = env.tree_root / 'virtual_env/cache' / name
+                self.assertNotEqual(source.resolve(), target.resolve())
+                (target / 'runtime.zip').unlink()
+                self.assertEqual((source / 'runtime.zip').read_bytes(), b'archive')
 
     def test_host_database_config_uses_the_loader_wrapper_and_private_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,6 +101,40 @@ class SystemEnvironmentCleanupTests(unittest.TestCase):
             database = document['databases']['default']
             self.assertEqual(database['engine'], 'sqlite')
             self.assertEqual(Path(database['name']), env.run_dir / 'scenario.sqlite3')
+
+    @patch('scenario_test.ports.host_tcp_port_available', return_value=True)
+    def test_parallel_setups_reserve_ports_until_teardown(self, available) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            host = HostWorktreeEnvironment(workspace, workspace / 'first', 'ergo_st_host')
+            docker = DockerEnvironment(workspace, workspace / 'second', 'ergo_st_docker')
+            retry = HostWorktreeEnvironment(workspace, workspace / 'third', 'ergo_st_retry')
+            for env in (host, docker, retry):
+                env.tree_root.mkdir(parents=True)
+                env.run_ergoms = Mock(return_value=subprocess.CompletedProcess([], 0))
+                env._force_remove_prefix_containers = Mock()
+            try:
+                host._write_throwaway_config()
+                docker._write_throwaway_config()
+                self.assertNotEqual(host.http_base(), docker.http_base())
+                self.assertNotEqual(host.client_base(), docker.client_base())
+                host.teardown()
+                retry._write_throwaway_config()
+                self.assertEqual(host.http_base(), retry.http_base())
+                self.assertEqual(host.client_base(), retry.client_base())
+            finally:
+                for env in (host, docker, retry):
+                    env.teardown()
+
+    def test_docker_seed_does_not_skip_lock_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            env = DockerEnvironment(workspace, workspace / 'run', 'ergo_st_lock')
+            env.tree_root.mkdir(parents=True)
+            with patch('system_test.docker_env.pick_scenario_ports', return_value={'api': 18000, 'client': 18001}):
+                env._write_throwaway_config()
+            config = (env.tree_root / '.env').read_text(encoding='utf-8')
+            self.assertNotIn('ERGO_SKIP_PYTHON_INSTALL', config)
 
     def test_teardown_before_provision_does_not_run_workspace_commands(self) -> None:
         self.check_unconfigured_tree(create_tree=False)

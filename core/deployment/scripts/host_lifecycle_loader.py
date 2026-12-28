@@ -16,7 +16,6 @@ import sys
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -28,6 +27,7 @@ if str(_DEPLOYMENT_DIR) not in sys.path:
 from cli_locale import t  # noqa: E402
 from console_tags import configure_stdio_utf8, format_console  # noqa: E402
 from lifecycle.modules.catalog import ModuleCatalog  # noqa: E402
+from yaml_documents import as_string_list  # noqa: E402
 
 HOST_LIFECYCLE_FILENAME = 'host_lifecycle.yaml'
 _INSTALL_MODULE_SERVICE = 'install-module-service'
@@ -55,24 +55,6 @@ class HostLifecycleAggregate:
 
 def _warn(message: str) -> None:
     print(format_console('warning', message), file=sys.stderr)
-
-
-def _as_str_list(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        text = value.strip()
-        return [text] if text else []
-    if isinstance(value, (list, tuple)):
-        items: list[str] = []
-        for item in value:
-            if not isinstance(item, str):
-                continue
-            text = item.strip()
-            if text:
-                items.append(text)
-        return items
-    return []
 
 
 def _safe_module_token(name: str) -> str:
@@ -186,10 +168,10 @@ def _parse_file(path: Path, *, module_dir_name: str) -> HostLifecycleEntry | Non
         _warn(t('host_section_must_be_object', path=path))
         return None
 
-    stop = tuple(_as_str_list(host.get('stop_commands')))
-    install = tuple(_as_str_list(host.get('install_service_commands')))
-    uninstall = tuple(_as_str_list(host.get('uninstall_service_commands')))
-    units = tuple(_as_str_list(host.get('service_units')))
+    stop = tuple(as_string_list(host.get('stop_commands')))
+    install = tuple(as_string_list(host.get('install_service_commands')))
+    uninstall = tuple(as_string_list(host.get('uninstall_service_commands')))
+    units = tuple(as_string_list(host.get('service_units')))
 
     if not stop and not install and not uninstall and not units:
         _warn(t('host_section_empty', path=path))

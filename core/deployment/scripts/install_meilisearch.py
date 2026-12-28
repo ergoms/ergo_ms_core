@@ -8,7 +8,6 @@ import argparse
 import os
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -24,6 +23,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from console_tags import configure_stdio_utf8  # noqa: E402
+from download_cache import download_with_curl  # noqa: E402
 from env_file_loader import load_project_env  # noqa: E402
 from project_layout import (  # noqa: E402
     meilisearch_data_dir as _layout_meilisearch_data_dir,
@@ -101,39 +101,6 @@ def _download_once(url: str, destination: Path) -> None:
         raise RuntimeError(f'Слишком маленький файл загрузки: {url}')
 
 
-def _download_with_curl(url: str, destination: Path) -> bool:
-    curl_exe = shutil.which('curl')
-    if not curl_exe:
-        return False
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        result = subprocess.run(
-            [
-                curl_exe,
-                '-L',
-                '--fail',
-                '--retry',
-                '3',
-                '--retry-delay',
-                '2',
-                '-A',
-                DOWNLOAD_USER_AGENT,
-                '-o',
-                str(destination),
-                url,
-            ],
-            capture_output=True,
-            check=False,
-        )
-    except OSError:
-        return False
-    return (
-        result.returncode == 0
-        and destination.is_file()
-        and destination.stat().st_size >= 1024
-    )
-
-
 def _download(url: str, destination: Path) -> None:
     last_error: Exception | None = None
     attempts = 3
@@ -147,7 +114,7 @@ def _download(url: str, destination: Path) -> None:
             print(f'[WARNING] urllib download failed ({exc}); trying curl...')
             destination.unlink(missing_ok=True)
 
-        if _download_with_curl(url, destination):
+        if download_with_curl(url, destination, user_agent=DOWNLOAD_USER_AGENT):
             return
 
         if attempt < attempts:

@@ -9,10 +9,6 @@ from security.catalog import Control, SecurityCatalog
 from security.report import Finding
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> Finding:
     values = context['values']
     level = context['level']
@@ -59,6 +55,6 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
     return Finding(
         control_id=control.id,
         title=control.title,
-        severity=_sev(control),
+        severity=control.violation_severity,
         message=f'{env_key} пуст или из шаблона (уровень {level} требует свой ключ)',
     )

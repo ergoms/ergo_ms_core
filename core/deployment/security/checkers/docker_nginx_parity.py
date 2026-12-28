@@ -24,10 +24,6 @@ from render_common import (  # noqa: E402
 _OPTIONAL = frozenset({None, 'optional', False, 'false'})
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def _docker_nginx_enabled(values: dict[str, str]) -> bool:
     profile = (values.get('DOCKER_PROFILE_NGINX') or '').strip().lower()
     if profile in ('1', 'true', 'yes', 'on'):
@@ -76,7 +72,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message='не найден ergo_ms.docker.conf.template',
         )
 
@@ -91,7 +87,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'не удалось отрендерить Docker nginx: {exc}',
         )
 
@@ -99,14 +95,14 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message='Docker http preamble без server_tokens',
         )
     if 'deny all' not in build_docker_core_proxy_locations():
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message='Docker /health/ без deny all',
         )
 
@@ -115,7 +111,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message='Docker nginx слабее host: ' + ', '.join(missing),
         )
 

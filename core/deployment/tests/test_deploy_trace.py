@@ -43,6 +43,17 @@ class DeployRevisionTests(unittest.TestCase):
             self.assertTrue(text.startswith('root '))
             self.assertIn('\ncore/api ', text)
 
+    @unittest.skipUnless(shutil.which('git'), 'git не найден')
+    def test_uninitialized_submodule_does_not_inherit_root_head(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _git(root, 'init')
+            _git(root, 'commit', '--allow-empty', '-m', 'root')
+            (root / 'core' / 'api').mkdir(parents=True)
+            dest = root / 'logs' / 'deploy-revision.txt'
+            self.assertFalse(write_deploy_revision(root, ('core/api',), dest))
+            self.assertFalse(dest.exists())
+
     def test_missing_repository_does_not_write(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

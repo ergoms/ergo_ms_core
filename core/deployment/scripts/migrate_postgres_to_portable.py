@@ -23,10 +23,11 @@ if str(DEPLOYMENT_DIR) not in sys.path:
 
 from cli_locale import t  # noqa: E402
 from console_tags import configure_stdio_utf8, format_console  # noqa: E402
+from database_sections import parse_database_section  # noqa: E402
+from postgres_output import decode_pg_output  # noqa: E402
 from postgres_common import (  # noqa: E402
     DEFAULT_PORT,
     PORTABLE_DEFAULT_PORT,
-    _parse_simple_yaml_section,
     effective_portable_port,
     is_installed,
     iter_database_section_names,
@@ -83,7 +84,7 @@ def load_postgresql_sections(root: Path) -> list[dict[str, str]]:
     text = path.read_text(encoding='utf-8')
     sections: list[dict[str, str]] = []
     for section_name in iter_database_section_names(text):
-        section = _parse_simple_yaml_section(text, section_name)
+        section = parse_database_section(text, section_name)
         engine = (section.get('engine') or '').strip().lower()
         if section_name == 'default' and not engine:
             engine = 'postgresql'
@@ -102,17 +103,6 @@ def load_postgresql_sections(root: Path) -> list[dict[str, str]]:
     if not sections:
         raise RuntimeError(t('postgres_migrate_no_sections'))
     return sections
-
-
-def _decode_pg_output(data: bytes | None) -> str:
-    if not data:
-        return ''
-    for encoding in ('utf-8', 'cp1251', 'cp866'):
-        try:
-            return data.decode(encoding)
-        except UnicodeDecodeError:
-            continue
-    return data.decode('utf-8', errors='replace')
 
 
 def _run_tool(
@@ -138,8 +128,8 @@ def _run_tool(
     return subprocess.CompletedProcess(
         args=raw.args,
         returncode=raw.returncode,
-        stdout=_decode_pg_output(raw.stdout),
-        stderr=_decode_pg_output(raw.stderr),
+        stdout=decode_pg_output(raw.stdout),
+        stderr=decode_pg_output(raw.stderr),
     )
 
 

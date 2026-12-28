@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import yaml
 
@@ -96,6 +99,22 @@ class CommandsCrossPlatformTests(unittest.TestCase):
         parts = split_composite_command(self.conf['lock-check'])
         node_steps = [item for item in parts if item.startswith('node ')]
         self.assertEqual(len(node_steps), 1)
+
+    @unittest.skipUnless(os.name == 'posix', 'Bash')
+    def test_unprefixed_node_uses_portable_runtime_and_preserves_args(self) -> None:
+        with TemporaryDirectory() as raw:
+            root = Path(raw) / 'test project'
+            node = root / 'virtual_env/packages/nodejs/bin/node'
+            node.parent.mkdir(parents=True)
+            node.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit 17\n', encoding='utf-8')
+            node.chmod(0o755)
+            result = subprocess.run(
+                ['bash', '-c', 'source "$1"; execute_command_string "$2" "node check.js" "a b"',
+                 'test', str(_SH_COMMANDS), str(root)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(result.returncode, 17, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['check.js', 'a b'])
 
     def test_docker_restart_has_separate_linux_arms(self) -> None:
         parts = split_composite_command(self.conf['docker-restart'])

@@ -395,26 +395,16 @@ def _collect_unit(root: Path, py: str, scripts: Path) -> tuple[int, list[str]]:
 
 
 def client_test_files(root: Path, disabled: frozenset[str] | None = None) -> list[Path]:
-    """Тесты клиента модулей, которые не выключены в DISABLED_MODULES."""
+    """Тесты ядра и установленных модулей, кроме отключённых."""
     if disabled is None:
         from lifecycle.modules.catalog import ModuleCatalog
 
         disabled = ModuleCatalog.from_project_env(root).disabled
-    tests = sorted(root.glob('modules/*/client/tests/**/*.test.mjs'))
-    if not disabled:
-        return tests
-    kept: list[Path] = []
-    root_resolved = root.resolve()
-    for path in tests:
-        try:
-            parts = path.resolve().relative_to(root_resolved).parts
-        except ValueError:
-            kept.append(path)
-            continue
-        if len(parts) >= 2 and parts[0] == 'modules' and parts[1] in disabled:
-            continue
-        kept.append(path)
-    return kept
+    tests = list(root.glob('core/client/tests/**/*.test.mjs'))
+    for directory in root.glob('modules/*/client/tests'):
+        if directory.parents[1].name not in disabled:
+            tests.extend(directory.rglob('*.test.mjs'))
+    return sorted(tests)
 
 
 def _lint_lines(
@@ -449,10 +439,10 @@ def _collect_lint(root: Path, node: Path) -> tuple[int, list[str]]:
         errors='replace',
     )
     try:
-        payload = json.loads(proc.stdout) if proc.stdout.strip() else []
+        payload = json.loads(proc.stdout)
         errors, warnings = lint_findings(payload, root)
     except (json.JSONDecodeError, ValueError, TypeError):
-        detail = (proc.stderr or proc.stdout or '').strip()
+        detail = (proc.stderr or proc.stdout or '').strip()[:1000]
         lines = [detail] if detail else []
         lines.append(format_console('error', t('ci_lint_report_broken')))
         code = proc.returncode if proc.returncode else 1

@@ -12,10 +12,6 @@ _LOOPBACK = frozenset({'127.0.0.1', 'localhost', '::1'})
 _OPEN_BIND = frozenset({'0.0.0.0', '::', '*', '[::]'})
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def listen_host_from_value(raw: str) -> str:
     value = (raw or '').strip()
     if not value:
@@ -73,6 +69,6 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
     return Finding(
         control_id=control.id,
         title=control.title,
-        severity=_sev(control),
+        severity=control.violation_severity,
         message=f'{env_key} слушает не loopback{extra} (уровень {level})',
     )

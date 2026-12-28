@@ -11,6 +11,7 @@ import yaml
 
 from security.catalog import Control, SecurityCatalog
 from security.levels import security_level_rank
+from security.checkers.class_bases import base_names
 from security.report import Finding
 
 _PACKAGE_DIR = Path(__file__).resolve().parents[1]
@@ -83,16 +84,6 @@ def load_anonymous_allowlist(path: Path | None = None) -> Allowlist:
     return Allowlist(entries=entries, path=allowlist_path)
 
 
-def _base_names(node: ast.ClassDef) -> set[str]:
-    names: set[str] = set()
-    for base in node.bases:
-        if isinstance(base, ast.Name):
-            names.add(base.id)
-        elif isinstance(base, ast.Attribute):
-            names.add(base.attr)
-    return names
-
-
 def _permission_is_anonymous(node: ast.ClassDef) -> str | None:
     for item in node.body:
         if not isinstance(item, ast.Assign):
@@ -155,7 +146,7 @@ def classify_anonymous_class(node: ast.ClassDef) -> str | None:
     if node.name in _SKIP_CLASS_NAMES:
         return None
 
-    bases = _base_names(node)
+    bases = base_names(node)
     if bases & _AUTH_MIXINS:
         # Auth mixin, но action-level AllowAny всё ещё возможен
         if _get_permissions_uses_allow_any(node):
@@ -201,10 +192,6 @@ def scan_core_anonymous_views(core_root: Path) -> list[FoundAnonymous]:
             if reason:
                 found.append(FoundAnonymous(name=node.name, relative=rel, reason=reason))
     return found
-
-
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
 
 
 def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> Finding:
@@ -253,7 +240,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=f'вне login/health на maximum: {names}',
             )
         return Finding(
@@ -269,7 +256,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'вне allowlist ядра: {names}',
         )
 

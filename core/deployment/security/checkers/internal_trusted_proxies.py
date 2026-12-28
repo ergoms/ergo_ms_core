@@ -11,10 +11,6 @@ from security.report import Finding
 _NONE = frozenset({None, 'none', False, 'false'})
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def _proxies_message(proxies_raw: str) -> str:
     if not proxies_raw:
         return (
@@ -54,7 +50,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=(
                     'MEDIA_API_INTERNAL_KEY пуст '
                     f'(уровень {level} требует отдельный ключ internal API)'
@@ -64,7 +60,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=(
                     'MEDIA_API_INTERNAL_KEY совпадает с API_SECRET_KEY '
                     f'(уровень {level} требует отдельный ключ)'

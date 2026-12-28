@@ -19,6 +19,7 @@ _DEPLOYMENT_DIR = Path(__file__).resolve().parents[1]
 if str(_DEPLOYMENT_DIR) not in sys.path:
     sys.path.insert(0, str(_DEPLOYMENT_DIR))
 
+from database_sections import parse_database_section  # noqa: E402
 from ergo_modes import effective_redis_enabled, should_install_portable_postgres  # noqa: E402
 from security.ensure_secret import (  # noqa: E402
     ACTION_ALREADY_SET,
@@ -62,38 +63,6 @@ def _is_template_password(raw: str | None) -> bool:
     return secret_value_is_empty(value) or value.lower() in TEMPLATE_PASSWORDS
 
 
-def _parse_simple_yaml_section(text: str, section: str) -> dict[str, str]:
-    """Минимальный разбор секции databases.yaml без PyYAML."""
-    lines = text.splitlines()
-    in_databases = False
-    in_section = False
-    section_indent = -1
-    result: dict[str, str] = {}
-    for raw in lines:
-        if not raw.strip() or raw.lstrip().startswith('#'):
-            continue
-        indent = len(raw) - len(raw.lstrip(' '))
-        stripped = raw.strip()
-        if stripped == 'databases:':
-            in_databases = True
-            in_section = False
-            continue
-        if not in_databases:
-            continue
-        if indent == 2 and stripped.endswith(':'):
-            name = stripped[:-1].strip()
-            in_section = name == section
-            section_indent = indent
-            continue
-        if in_section and indent > section_indent and ':' in stripped:
-            key, _, value = stripped.partition(':')
-            value = value.strip().strip('"').strip("'")
-            result[key.strip()] = value
-        elif in_section and indent <= section_indent and stripped.endswith(':'):
-            break
-    return result
-
-
 def _yaml_quote(value: str) -> str:
     escaped = value.replace('\\', '\\\\').replace('"', '\\"')
     return f'"{escaped}"'
@@ -121,7 +90,7 @@ _REDIS_SECTION_FALLBACK = (
 
 def databases_section_present(text: str, section: str) -> bool:
     """True, если под databases: есть секция с хотя бы одним ключом."""
-    return bool(_parse_simple_yaml_section(text, section))
+    return bool(parse_database_section(text, section))
 
 
 def ensure_redis_section_present(
@@ -335,7 +304,7 @@ def ensure_infra_credentials_locked(
                 put('default.user', ACTION_ENV_MISSING)
                 put('default.password', ACTION_ENV_MISSING)
             else:
-                section = _parse_simple_yaml_section(
+                section = parse_database_section(
                     yaml_path.read_text(encoding='utf-8'),
                     'default',
                 )
@@ -358,7 +327,7 @@ def ensure_infra_credentials_locked(
                         replace_template_values=replace_template_values,
                     ),
                 )
-                section = _parse_simple_yaml_section(
+                section = parse_database_section(
                     yaml_path.read_text(encoding='utf-8'),
                     'default',
                 )
@@ -383,7 +352,7 @@ def ensure_infra_credentials_locked(
             else:
                 ensure_redis_section_present(root, yaml_path)
                 text = yaml_path.read_text(encoding='utf-8')
-                section = _parse_simple_yaml_section(text, 'redis')
+                section = parse_database_section(text, 'redis')
                 if not section:
                     put('redis.user', ACTION_ENV_MISSING)
                     put('redis.password', ACTION_ENV_MISSING)
@@ -407,7 +376,7 @@ def ensure_infra_credentials_locked(
                             replace_template_values=replace_template_values,
                         ),
                     )
-                    section = _parse_simple_yaml_section(
+                    section = parse_database_section(
                         yaml_path.read_text(encoding='utf-8'),
                         'redis',
                     )
@@ -439,7 +408,7 @@ def snapshot_live_credentials(yaml_path: Path) -> dict[tuple[str, str], str]:
     text = yaml_path.read_text(encoding='utf-8')
     preserved: dict[tuple[str, str], str] = {}
     for section in _iter_databases_sections(text):
-        data = _parse_simple_yaml_section(text, section)
+        data = parse_database_section(text, section)
         preserved.update(_collect_section_credentials(section, data))
     return preserved
 
@@ -458,7 +427,7 @@ def snapshot_secret_section_blocks(
     for section in _iter_databases_sections(text):
         if section in skip:
             continue
-        data = _parse_simple_yaml_section(text, section)
+        data = parse_database_section(text, section)
         if not _collect_section_credentials(section, data):
             continue
         block = extract_databases_section_block(text, section)
@@ -498,7 +467,7 @@ def restore_live_credentials(
     restored: list[str] = []
     text = yaml_path.read_text(encoding='utf-8')
     for (section, key), value in preserved.items():
-        current = _parse_simple_yaml_section(text, section)
+        current = parse_database_section(text, section)
         if not current:
             continue
         upsert_yaml_section_key(yaml_path, section, key, value)

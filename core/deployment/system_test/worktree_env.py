@@ -7,8 +7,10 @@ import secrets
 import shutil
 import stat
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
 
+from file_locks import exclusive_file_lock
 from project_layout import cache_dir, ensure_dir, npm_root_dir
 from scenario_test.isolation import workspace_config_fingerprint
 from scenario_test.ports import pick_scenario_ports
@@ -82,6 +84,7 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
         self._used_worktree = False
         self._configured = False
         self._ports: dict[str, int] = {}
+        self._port_locks = ExitStack()
         self._api = None
         self._client = None
 
@@ -153,7 +156,20 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
         port = self._ports.get('client', 8001)
         return f'http://127.0.0.1:{port}'
 
+    def _reserve_web_port(self, port: int) -> bool:
+        # Пока идёт setup, порт ещё не слушает, но уже записан в конфигурацию стенда.
+        directory = ensure_dir(cache_dir(self.workspace) / 'system-test-ports')
+        try:
+            self._port_locks.enter_context(exclusive_file_lock(directory / f'{port}.lock'))
+        except TimeoutError:
+            return False
+        return True
+
     def teardown(self) -> None:
+        with self._port_locks:
+            self._clean_tree()
+
+    def _clean_tree(self) -> None:
         stop_proc(self._client)
         self._client = None
         stop_api(self._api)
@@ -255,14 +271,16 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
 
     def _link_download_cache(self) -> None:
         """Копия кэша: clean теста не должен удалять архивы исходного проекта."""
-        source = cache_dir(self.workspace) / 'downloads'
-        if not source.is_dir():
-            return
-        target_parent = ensure_dir(cache_dir(self.tree_root))
-        target = target_parent / 'downloads'
-        if target.exists() and not _is_placeholder_dir(target):
-            return
-        shutil.copytree(source, target, dirs_exist_ok=True)
+        # Для host ставим пакеты с нуля по lock-файлам, повторно используя только архивы.
+        caches = ['downloads']
+        if self.kind == 'host':
+            caches.extend(('poetry/artifacts', 'npm/_cacache'))
+        for name in caches:
+            source = cache_dir(self.workspace) / name
+            target = cache_dir(self.tree_root) / name
+            if not source.is_dir() or (target.exists() and not _is_placeholder_dir(target)):
+                continue
+            shutil.copytree(source, target, dirs_exist_ok=True)
 
     def _link_host_python(self) -> None:
         pairs = (
@@ -283,7 +301,7 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
                 pass
 
     def _write_throwaway_config(self) -> None:
-        ports = pick_scenario_ports()
+        ports = pick_scenario_ports(reserve_web_port=self._reserve_web_port)
         if not ports:
             raise RuntimeError('нет свободных портов для изолированного worktree')
         self._ports = ports

@@ -20,7 +20,7 @@ if str(_DEPLOYMENT_DIR) not in sys.path:
 
 from console_tags import format_console  # noqa: E402
 from lifecycle.modules.catalog import ModuleCatalog  # noqa: E402
-from yaml_documents import DuplicateYamlKeyError, load_unique_yaml  # noqa: E402
+from yaml_documents import DuplicateYamlKeyError, as_string_list, load_unique_yaml  # noqa: E402
 
 from .models import PackageKind, PackageSource, PackageSpec, PlatformArchive  # noqa: E402
 
@@ -44,26 +44,8 @@ def _warn(message: str) -> None:
     print(format_console('warning', message), file=sys.stderr)
 
 
-def _as_str_list(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        text = value.strip()
-        return [text] if text else []
-    if isinstance(value, (list, tuple)):
-        items: list[str] = []
-        for item in value:
-            if not isinstance(item, str):
-                continue
-            text = item.strip()
-            if text:
-                items.append(text)
-        return items
-    return []
-
-
 def _as_str_tuple(value: Any) -> tuple[str, ...]:
-    return tuple(_as_str_list(value))
+    return tuple(as_string_list(value))
 
 
 def _parse_platform(data: Any, *, package_name: str, platform: str) -> PlatformArchive | None:

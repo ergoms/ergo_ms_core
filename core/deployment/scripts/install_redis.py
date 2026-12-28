@@ -26,6 +26,9 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 if str(DEPLOYMENT_DIR) not in sys.path:
     sys.path.insert(0, str(DEPLOYMENT_DIR))
+from database_sections import load_database_section, load_redis_password  # noqa: E402
+from download_cache import download_with_curl  # noqa: E402
+
 TEMPLATE_PATH = DEPLOYMENT_DIR / 'redis' / 'redis.conf.template'
 
 REDIS_LINUX_VERSION = '7.4.2'
@@ -50,62 +53,9 @@ DEFAULT_BIND = '127.0.0.1'
 _BIND_ADDR = re.compile(r'^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+)$')
 
 
-def _parse_simple_yaml_section(text: str, section: str) -> dict[str, str]:
-    """Минимальный разбор секции databases.yaml без PyYAML."""
-    lines = text.splitlines()
-    in_databases = False
-    in_section = False
-    section_indent = -1
-    result: dict[str, str] = {}
-    for raw in lines:
-        if not raw.strip() or raw.lstrip().startswith('#'):
-            continue
-        indent = len(raw) - len(raw.lstrip(' '))
-        stripped = raw.strip()
-        if stripped == 'databases:':
-            in_databases = True
-            in_section = False
-            continue
-        if not in_databases:
-            continue
-        if indent == 2 and stripped.endswith(':'):
-            name = stripped[:-1].strip()
-            in_section = name == section
-            section_indent = indent
-            continue
-        if in_section and indent > section_indent and ':' in stripped:
-            key, _, value = stripped.partition(':')
-            value = value.strip().strip('"').strip("'")
-            result[key.strip()] = value
-        elif in_section and indent <= section_indent and stripped.endswith(':'):
-            break
-    return result
-
-
-def load_redis_password(root: Path) -> str:
-    """Пароль из databases.yaml → redis.password (SoT); пусто = без AUTH."""
-    path = root / 'databases.yaml'
-    if not path.is_file():
-        return ''
-    try:
-        text = path.read_text(encoding='utf-8')
-    except OSError:
-        return ''
-    section = _parse_simple_yaml_section(text, 'redis')
-    return (section.get('password') or '').strip()
-
-
 def load_redis_user(root: Path) -> str:
     """Имя ACL-пользователя из databases.yaml → redis.user; пусто = только default."""
-    path = root / 'databases.yaml'
-    if not path.is_file():
-        return ''
-    try:
-        text = path.read_text(encoding='utf-8')
-    except OSError:
-        return ''
-    section = _parse_simple_yaml_section(text, 'redis')
-    return (section.get('user') or '').strip()
+    return load_database_section(root, 'redis').get('user', '').strip()
 
 
 def format_requirepass_line(password: str) -> str:
@@ -180,39 +130,6 @@ def _download_once(url: str, destination: Path) -> None:
         raise RuntimeError(f'Downloaded file is too small: {url}')
 
 
-def _download_with_curl(url: str, destination: Path) -> bool:
-    curl_exe = shutil.which('curl')
-    if not curl_exe:
-        return False
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        result = subprocess.run(
-            [
-                curl_exe,
-                '-L',
-                '--fail',
-                '--retry',
-                '3',
-                '--retry-delay',
-                '2',
-                '-A',
-                DOWNLOAD_USER_AGENT,
-                '-o',
-                str(destination),
-                url,
-            ],
-            capture_output=True,
-            check=False,
-        )
-    except OSError:
-        return False
-    return (
-        result.returncode == 0
-        and destination.is_file()
-        and destination.stat().st_size >= 1024
-    )
-
-
 def _download(url: str, destination: Path, *, fallback_urls: tuple[str, ...] = ()) -> None:
     last_error: Exception | None = None
     for candidate in (url, *fallback_urls):
@@ -225,7 +142,7 @@ def _download(url: str, destination: Path, *, fallback_urls: tuple[str, ...] = (
             print(f'[ergoms] Download failed ({exc}); trying next source...')
             destination.unlink(missing_ok=True)
 
-        if _download_with_curl(candidate, destination):
+        if download_with_curl(candidate, destination, user_agent=DOWNLOAD_USER_AGENT):
             return
 
     raise RuntimeError(

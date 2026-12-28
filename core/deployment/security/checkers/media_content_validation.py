@@ -17,10 +17,6 @@ _MODE_RANK = {
 _DEFAULT_MODE = 'extension'
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def _normalize_mode(raw: str | None) -> str:
     text = (raw or '').strip().lower()
     if text in _MODE_RANK:
@@ -66,7 +62,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'задано {actual} ({source}), уровень {level} требует не слабее {required}',
         )
 

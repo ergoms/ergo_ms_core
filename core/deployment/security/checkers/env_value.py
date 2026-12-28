@@ -11,10 +11,6 @@ from security.levels import security_level_rank
 from security.report import Finding
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def env_rate_max(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> Finding:
     values = context['values']
     level = context['level']
@@ -44,7 +40,7 @@ def env_rate_max(control: Control, catalog: SecurityCatalog, context: dict[str, 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'задано {raw}, уровень {level} требует не более {required}',
         )
     return Finding(
@@ -88,7 +84,7 @@ def env_int_max(control: Control, catalog: SecurityCatalog, context: dict[str, A
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=f'задано {actual} мин, уровень {level} запрещает remember-me',
             )
         return Finding(control.id, 'ok', 'remember-me выключен', title=control.title)
@@ -114,7 +110,7 @@ def env_int_max(control: Control, catalog: SecurityCatalog, context: dict[str, A
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'задано 0 (выкл.), уровень {level} требует не более {max_allowed}',
         )
 
@@ -122,7 +118,7 @@ def env_int_max(control: Control, catalog: SecurityCatalog, context: dict[str, A
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'задано {actual}, уровень {level} требует не более {max_allowed}',
         )
     return Finding(
@@ -165,7 +161,7 @@ def env_int_min(control: Control, catalog: SecurityCatalog, context: dict[str, A
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'задано {actual}, уровень {level} требует не менее {min_required}',
         )
     return Finding(
@@ -208,7 +204,7 @@ def env_bool_required_true(
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'{env_key}=false запрещён для уровня {level}',
         )
     return Finding(
@@ -242,7 +238,7 @@ def registration_mode_min(
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'задано {mode}, уровень {level} требует invitation или closed',
         )
     if requirement == 'closed':
@@ -251,7 +247,7 @@ def registration_mode_min(
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=f'задано {mode}, уровень {level} требует closed',
         )
     return Finding(control.id, 'skip', f'неизвестное требование {requirement}', title=control.title)
@@ -293,7 +289,7 @@ def reset_code_policy(
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=', '.join(problems),
         )
     return Finding(
@@ -329,7 +325,7 @@ def docs_exposure(control: Control, catalog: SecurityCatalog, context: dict[str,
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message='Swagger/DRF browsable явно включены вне допустимого режима',
         )
     return Finding(

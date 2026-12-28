@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from project_layout import cache_dir
 
-from celery_balance.constants import BEAT_SCHEDULE_CACHE_NAME, SIGNATURE_SEPARATOR
+from celery_balance.cache import read_cache_payload
+from celery_balance.constants import BEAT_SCHEDULE_CACHE_NAME
 from celery_balance.history import HistoryStats
 from celery_balance.queues import QueueSnapshot
 
@@ -28,25 +28,8 @@ class Forecast:
         }
 
 
-def _read_bin_payload(path: Path) -> Any | None:
-    if not path.is_file() or path.stat().st_size == 0:
-        return None
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return None
-    if SIGNATURE_SEPARATOR in raw:
-        payload = raw.split(SIGNATURE_SEPARATOR, 1)[0]
-    else:
-        payload = raw
-    try:
-        return json.loads(payload.decode('utf-8'))
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        return None
-
-
 def load_beat_entry_count(project_root: Path) -> int:
-    data = _read_bin_payload(cache_dir(project_root) / BEAT_SCHEDULE_CACHE_NAME)
+    data = read_cache_payload(cache_dir(project_root) / BEAT_SCHEDULE_CACHE_NAME)
     if not isinstance(data, dict):
         return 0
     schedule = data.get('schedule')

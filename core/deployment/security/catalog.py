@@ -41,6 +41,10 @@ class Control:
     compare: str | None = None
     audit: tuple[str, ...] = ()
 
+    @property
+    def violation_severity(self) -> str:
+        return 'error' if self.violation == 'error' else 'warning'
+
     def requirement(self, level: str) -> Any:
         return self.profiles.get(normalize_security_level(level))
 

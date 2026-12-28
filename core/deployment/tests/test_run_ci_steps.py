@@ -59,6 +59,10 @@ class RunCiStepLabelTests(unittest.TestCase):
 
         with TemporaryDirectory() as raw:
             root = Path(raw)
+            core = root / 'core' / 'client' / 'tests' / 'lists'
+            core.mkdir(parents=True)
+            (core / 'page.test.mjs').write_text('export {}\n', encoding='utf-8')
+            (core / 'not-a-test.mjs').write_text('export {}\n', encoding='utf-8')
             kept = root / 'modules' / 'kept_mod' / 'client' / 'tests'
             skipped = root / 'modules' / 'paused_mod' / 'client' / 'tests'
             kept.mkdir(parents=True)
@@ -66,7 +70,7 @@ class RunCiStepLabelTests(unittest.TestCase):
             (kept / 'alive.test.mjs').write_text('export {}\n', encoding='utf-8')
             (skipped / 'paused.test.mjs').write_text('export {}\n', encoding='utf-8')
             files = client_test_files(root, disabled=frozenset({'paused_mod'}))
-        self.assertEqual([path.name for path in files], ['alive.test.mjs'])
+        self.assertEqual([path.name for path in files], ['page.test.mjs', 'alive.test.mjs'])
 
     def test_lint_warnings_are_counts_by_rule(self) -> None:
         root = Path(r'Z:/ergo_ms')
@@ -116,6 +120,13 @@ class RunCiStepLabelTests(unittest.TestCase):
         )
         self.assertNotIn('A.vue', warnings[0][0])
 
+    def test_lint_missing_report_cannot_pass(self) -> None:
+        result = run_ci.subprocess.CompletedProcess([], 0, stdout='', stderr='')
+        with patch('run_ci.subprocess.run', return_value=result):
+            code, lines = run_ci._collect_lint(Path('.'), Path('node'))
+        self.assertNotEqual(code, 0)
+        self.assertIn(t('ci_lint_report_broken'), lines[-1])
+
     def test_lint_report_must_be_a_list(self) -> None:
         with self.assertRaises(ValueError):
             lint_findings({'messages': []}, Path('.'))
@@ -157,6 +168,76 @@ class RunCiStepLabelTests(unittest.TestCase):
             ),
             (True, True),
         )
+
+    def test_rules_bundle_rejects_missing_sections_and_non_boolean_flags(self) -> None:
+        from validate_core_rules import bundle_failed_flags
+
+        valid = {'failed': False}
+        for key in ('core', 'bridge'):
+            for bad in (None, {}, [], {'failed': 0}, {'failed': 'false'}):
+                with self.subTest(key=key, bad=bad), self.assertRaises(ValueError):
+                    bundle_failed_flags({**{'core': valid, 'bridge': valid}, key: bad})
+
+    def test_rules_bundle_does_not_hide_process_errors(self) -> None:
+        from subprocess import CompletedProcess
+
+        from validate_core_rules import run_bundled_django_checks
+
+        valid = '{"core":{"failed":false},"modules":{"failed":true},"bridge":{"failed":false}}'
+        for status, output, failed in ((0, valid, False), (2, valid, True), (0, '{}', True), (1, '', True)):
+            with self.subTest(status=status, output=output):
+                result = CompletedProcess([], status, stdout=output, stderr='')
+                with patch('validate_core_rules.subprocess.run', return_value=result), redirect_stdout(io.StringIO()):
+                    self.assertEqual(bool(run_bundled_django_checks()), failed)
+
+    def test_source_scan_skips_caches_only_inside_the_source_tree(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        from validate_module_references import iter_source_files
+
+        with TemporaryDirectory() as raw:
+            root = Path(raw) / 'cache' / 'test-project'
+            for folder in ('src', 'dist', 'cache', 'src/node_modules'):
+                directory = root / folder
+                directory.mkdir(parents=True)
+                for name in ('page.vue', 'check.js', 'data.txt'):
+                    (directory / name).touch()
+            found = list(iter_source_files(root, ('.js', '.vue')))
+            self.assertEqual(found, [root / 'src/check.js', root / 'src/page.vue'])
+
+    def test_workers_cli_option_does_not_hide_module_literals(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        import validate_module_references as refs
+
+        with TemporaryDirectory() as raw:
+            root = Path(raw)
+            commands = root / 'core/api/management/commands'
+            commands.mkdir(parents=True)
+            (commands / 'run.py').write_text(
+                "count = opts['workers']\n"
+                "load('workers', opts['workers'])\n"
+                "load(opts['workers'], 'other_module')\n", encoding='utf-8',
+            )
+            with patch.multiple(refs, PROJECT_ROOT=root, CORE_DIR=root / 'core', CURSOR_RULES_DIR=root / 'rules'), \
+                    patch.object(refs, 'load_installed_module_names', return_value=['workers', 'other_module']):
+                findings = refs.check_hardcoded_module_names()
+            self.assertEqual(len(findings), 2)
+            self.assertIn('run.py:2:', findings[0])
+            self.assertIn('other_module', findings[1])
+
+    def test_vue_console_error_matches_the_client_rule(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        from validate_core_rules import check_console_error
+
+        with TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / 'page.vue').write_text('<script setup>console.error(1)</script>', encoding='utf-8')
+            with patch('validate_core_rules.CLIENT_SRC', root), patch('validate_core_rules.PROJECT_ROOT', root):
+                findings = check_console_error()
+            self.assertEqual(len(findings), 1)
+            self.assertIn('page.vue', findings[0])
 
     def test_unit_success_keeps_only_the_tally(self) -> None:
         text = '\n'.join(

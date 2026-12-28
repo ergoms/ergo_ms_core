@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from docker_runtime import host_tcp_port_available
 
 # Не пересекаемся с хостовыми 80, 8000, 8001, 8002, 5433, 6379.
@@ -17,27 +19,30 @@ MYSQL_CANDIDATES = tuple(range(13306, 13316))
 MSSQL_CANDIDATES = tuple(range(11433, 11443))
 
 
-def pick_free_port(candidates: tuple[int, ...], *, used: set[int] | None = None) -> int | None:
+def pick_free_port(
+    candidates: tuple[int, ...], *, used: set[int] | None = None,
+    reserve: Callable[[int], bool] | None = None,
+) -> int | None:
     taken = used if used is not None else set()
     for port in candidates:
         if port in taken:
             continue
-        if host_tcp_port_available(port):
+        if host_tcp_port_available(port) and (reserve is None or reserve(port)):
             return port
     return None
 
 
-def pick_scenario_ports() -> dict[str, int] | None:
+def pick_scenario_ports(*, reserve_web_port: Callable[[int], bool] | None = None) -> dict[str, int] | None:
     used: set[int] = set()
 
-    def take(candidates: tuple[int, ...]) -> int | None:
-        port = pick_free_port(candidates, used=used)
+    def take(candidates: tuple[int, ...], reserve=None) -> int | None:
+        port = pick_free_port(candidates, used=used, reserve=reserve)
         if port is not None:
             used.add(port)
         return port
 
-    api = take(API_CANDIDATES)
-    client = take(CLIENT_CANDIDATES)
+    api = take(API_CANDIDATES, reserve_web_port)
+    client = take(CLIENT_CANDIDATES, reserve_web_port)
     nginx = take(NGINX_CANDIDATES)
     jupyter = take(JUPYTER_CANDIDATES)
     postgres = take(POSTGRES_CANDIDATES)

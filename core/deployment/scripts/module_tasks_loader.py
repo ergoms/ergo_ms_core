@@ -26,6 +26,7 @@ if str(_DEPLOYMENT_DIR) not in sys.path:
 from cli_locale import t  # noqa: E402
 from console_tags import configure_stdio_utf8, format_console  # noqa: E402
 from lifecycle.modules.catalog import ModuleCatalog  # noqa: E402
+from yaml_documents import as_string_list  # noqa: E402
 
 MODULE_TASKS_FILENAME = 'vscode.tasks.yaml'
 INCLUDE_SETUP_FULL = 'setup-full'
@@ -67,24 +68,6 @@ class ModuleTasksAggregate:
 
 def _warn(message: str) -> None:
     print(format_console('warning', message), file=sys.stderr)
-
-
-def _as_str_list(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        text = value.strip()
-        return [text] if text else []
-    if isinstance(value, (list, tuple)):
-        items: list[str] = []
-        for item in value:
-            if not isinstance(item, str):
-                continue
-            text = item.strip()
-            if text:
-                items.append(text)
-        return items
-    return []
 
 
 def _parse_order(value: Any) -> int:
@@ -160,7 +143,7 @@ def _parse_tasks(path: Path, *, module_dir_name: str) -> list[ModuleTaskEntry]:
             _warn(t('module_tasks_command_must_ergoms', path=path, label=label))
             continue
 
-        include_raw = _as_str_list(raw.get('include_in'))
+        include_raw = as_string_list(raw.get('include_in'))
         include_in = tuple(t for t in include_raw if t in VALID_INCLUDE_TARGETS)
         for unknown in include_raw:
             if unknown not in VALID_INCLUDE_TARGETS:

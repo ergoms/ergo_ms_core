@@ -261,7 +261,7 @@ ci_step_failed: "Check \"{label}\" exited with code {code} in {seconds} s."
 ci_step_skipped: "Check \"{label}\" skipped. {detail}"
 ci_finished: "Fast checks passed."
 ci_nightly_finished: "Nightly checks passed."
-ci_client_tests_none: "No module client tests were found."
+ci_client_tests_none: "No client tests were found."
 ci_client_tests_tally: "Client tests: {tests}, passed {passed}."
 ci_client_tests_tally_skipped: "Client tests: {tests}, passed {passed}, skipped {skipped}."
 ci_node_missing: "Portable Node.js was not found. Run ergoms install-nodejs first."
@@ -889,6 +889,7 @@ db_backup_schedule_os_unsupported: "Automatic snapshot is not installed on this 
 db_backup_schedule_disabled: "POSTGRES_BACKUP_SCHEDULE=off — automatic snapshot is not installed"
 
 # --- validate_core_rules ---
+core_rules_bundle_failed: "Could not run validate_rules_bundle or read its result. Exit code {code}."
 core_rules_isolation_failed: "validate_module_isolation --scope={scope}: isolation violations detected"
 core_rules_bridge_failed: "validate_bridge_contracts: bridge contract schema violations detected"
 core_rules_hardcoded_module_name: "{rel}:{line_no}: hardcoded module name «{name}» (code/comment/docstring) — use ModuleBridge, hook discovery, or <name> placeholder"

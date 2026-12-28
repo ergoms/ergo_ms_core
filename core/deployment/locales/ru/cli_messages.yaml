@@ -263,7 +263,7 @@ ci_step_failed: "Проверка «{label}» завершилась с кодо
 ci_step_skipped: "Проверка «{label}» пропущена. {detail}"
 ci_finished: "Быстрые проверки прошли."
 ci_nightly_finished: "Ночной прогон прошёл."
-ci_client_tests_none: "Клиентских тестов модулей нет."
+ci_client_tests_none: "Клиентских тестов нет."
 ci_client_tests_tally: "Клиентские тесты: {tests}, прошли {passed}."
 ci_client_tests_tally_skipped: "Клиентские тесты: {tests}, прошли {passed}, пропущены {skipped}."
 ci_node_missing: "Portable Node.js не найден. Сначала выполните ergoms install-nodejs."
@@ -891,6 +891,7 @@ db_backup_schedule_os_unsupported: "Автоснимок не ставится �
 db_backup_schedule_disabled: "POSTGRES_BACKUP_SCHEDULE=off — автоснимок не ставится"
 
 # --- validate_core_rules ---
+core_rules_bundle_failed: "Не удалось выполнить проверку validate_rules_bundle или разобрать её результат. Код завершения {code}."
 core_rules_isolation_failed: "validate_module_isolation --scope={scope}: обнаружены нарушения изоляции"
 core_rules_bridge_failed: "validate_bridge_contracts: обнаружены нарушения схем контрактов моста"
 core_rules_hardcoded_module_name: "{rel}:{line_no}: hardcoded имя модуля «{name}» (код/комментарий/docstring) — ModuleBridge, hook discovery или плейсхолдер <name>"

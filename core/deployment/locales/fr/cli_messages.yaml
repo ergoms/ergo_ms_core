@@ -261,7 +261,7 @@ ci_step_failed: "Le contrôle « {label} » s'est terminé avec le code {code} e
 ci_step_skipped: "Contrôle « {label} » ignoré. {detail}"
 ci_finished: "Les contrôles rapides ont réussi."
 ci_nightly_finished: "Les contrôles nocturnes ont réussi."
-ci_client_tests_none: "Aucun test client de module."
+ci_client_tests_none: "Aucun test client trouvé."
 ci_client_tests_tally: "Tests client : {tests}, réussis {passed}."
 ci_client_tests_tally_skipped: "Tests client : {tests}, réussis {passed}, ignorés {skipped}."
 ci_node_missing: "Node.js portable est introuvable. Lancez d'abord ergoms install-nodejs."
@@ -889,6 +889,7 @@ db_backup_schedule_os_unsupported: "L'instantané automatique n'est pas install�
 db_backup_schedule_disabled: "POSTGRES_BACKUP_SCHEDULE=off — instantané automatique non installé"
 
 # --- validate_core_rules ---
+core_rules_bundle_failed: "Impossible d’exécuter validate_rules_bundle ou de lire son résultat. Code de sortie {code}."
 core_rules_isolation_failed: "validate_module_isolation --scope={scope} : violations d'isolation détectées"
 core_rules_bridge_failed: "validate_bridge_contracts : violations des schémas de contrats du pont détectées"
 core_rules_hardcoded_module_name: "{rel}:{line_no} : nom de module en dur «{name}» (code/commentaire/docstring) — ModuleBridge, hook discovery ou placeholder <name>"

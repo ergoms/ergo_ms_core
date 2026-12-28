@@ -33,29 +33,26 @@ def secrets_no_defaults(
     insecure = catalog.insecure_secret_values()
 
     if not secret:
-        sev = 'error' if control.violation == 'error' else 'warning'
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=sev,
+            severity=control.violation_severity,
             message='API_SECRET_KEY пуст',
         )
 
     if secret in insecure:
-        sev = 'error' if control.violation == 'error' else 'warning'
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=sev,
+            severity=control.violation_severity,
             message='API_SECRET_KEY совпадает со значением из шаблона',
         )
 
     if rank >= 2 and len(secret) < _MIN_LENGTH_HARDENED:
-        sev = 'error' if control.violation == 'error' else 'warning'
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=sev,
+            severity=control.violation_severity,
             message=f'API_SECRET_KEY короче {_MIN_LENGTH_HARDENED} символов',
         )
 

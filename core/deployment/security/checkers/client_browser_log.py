@@ -9,10 +9,6 @@ from security.compare import env_truthy
 from security.report import Finding
 
 
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
 def _effective_enabled(values: dict[str, str]) -> bool:
     flag = env_truthy(values.get('CLIENT_BROWSER_LOG_ENABLED'))
     # Дефолт кода: True
@@ -48,7 +44,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
             return Finding(
                 control_id=control.id,
                 title=control.title,
-                severity=_sev(control),
+                severity=control.violation_severity,
                 message=f'{env_key} включён, уровень {level} требует выключения',
             )
         return Finding(

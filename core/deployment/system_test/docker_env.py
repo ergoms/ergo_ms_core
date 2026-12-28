@@ -127,7 +127,7 @@ class DockerEnvironment(HostWorktreeEnvironment):
         HostWorktreeEnvironment.teardown(self)
 
     def _seed_poetry_volume(self) -> None:
-        """Пустой volume закрывает venv образа; pypi из контейнера часто недоступен."""
+        """Копия ускоряет установку. Шаг python_install сверит её с текущим lock-файлом."""
         dest = f'{self.prefix}_poetry_venv'
         listing = subprocess.run(
             ['docker', 'volume', 'ls', '-q'],
@@ -202,7 +202,7 @@ class DockerEnvironment(HostWorktreeEnvironment):
         subprocess.run(['docker', 'rm', '-f', *ids], capture_output=True, check=False)
 
     def _write_throwaway_config(self) -> None:
-        ports = pick_scenario_ports()
+        ports = pick_scenario_ports(reserve_web_port=self._reserve_web_port)
         if not ports:
             raise RuntimeError('нет свободных портов для изолированного Docker')
         self._ports = ports
@@ -220,7 +220,6 @@ class DockerEnvironment(HostWorktreeEnvironment):
             'HOST_PROFILE=full\n'
             'DOCKER_MODE=dev\n'
             'DOCKER_ENABLED=true\n'
-            'ERGO_SKIP_PYTHON_INSTALL=true\n'
             'ERGO_SKIP_NPM_INSTALL=true\n'
             f'API_PORT={self._ports.get("api", 18000)}\n'
             f'CLIENT_PORT={self._ports.get("client", 18001)}\n'

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,10 +10,10 @@ from urllib.parse import quote, urlsplit
 
 import yaml
 
+from celery_balance.cache import read_cache_payload
 from celery_balance.constants import (
     QUEUES_CACHE_NAME,
     REDIS_CELERY_BROKER_DB_DEFAULT,
-    SIGNATURE_SEPARATOR,
 )
 from env_file_loader import load_project_env
 from project_layout import cache_dir
@@ -44,25 +43,8 @@ class QueuesReport:
         }
 
 
-def _read_bin_payload(path: Path) -> Any | None:
-    if not path.is_file() or path.stat().st_size == 0:
-        return None
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return None
-    if SIGNATURE_SEPARATOR in raw:
-        payload = raw.split(SIGNATURE_SEPARATOR, 1)[0]
-    else:
-        payload = raw
-    try:
-        return json.loads(payload.decode('utf-8'))
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        return None
-
-
 def load_queue_names(project_root: Path) -> list[str]:
-    data = _read_bin_payload(cache_dir(project_root) / QUEUES_CACHE_NAME)
+    data = read_cache_payload(cache_dir(project_root) / QUEUES_CACHE_NAME)
     names: list[str] = []
     if isinstance(data, dict):
         raw = data.get('queues')

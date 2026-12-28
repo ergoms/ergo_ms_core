@@ -21,10 +21,11 @@ if str(_DEPLOYMENT_DIR) not in sys.path:
     sys.path.insert(0, str(_DEPLOYMENT_DIR))
 
 from cli_locale import t  # noqa: E402
+from database_sections import parse_database_section  # noqa: E402
 from db_backup_schedule import parse_backup_schedule  # noqa: E402, F401
 from deployment_env import read_env  # noqa: E402
+from postgres_output import decode_pg_output  # noqa: E402
 from postgres_common import (  # noqa: E402
-    _parse_simple_yaml_section,
     iter_database_section_names,
     load_db_defaults,
     postgres_bin,
@@ -197,7 +198,7 @@ def load_sql_sections(
     text = path.read_text(encoding='utf-8')
     sections: list[dict[str, str]] = []
     for section_name in iter_database_section_names(text):
-        raw = _parse_simple_yaml_section(text, section_name)
+        raw = parse_database_section(text, section_name)
         engine = _normalize_engine(raw.get('engine') or '', section=section_name, ergo_db=ergo_db)
         if engine is None:
             continue
@@ -302,17 +303,6 @@ def _pg_env(user: str, password: str, host: str) -> dict[str, str]:
     }
 
 
-def _decode_pg_output(data: bytes | None) -> str:
-    if not data:
-        return ''
-    for encoding in ('utf-8', 'cp1251', 'cp866'):
-        try:
-            return data.decode(encoding)
-        except UnicodeDecodeError:
-            continue
-    return data.decode('utf-8', errors='replace')
-
-
 def resolve_pg_tool(root: Path, tool: str) -> Path:
     portable = postgres_bin(root, tool)
     if portable.is_file():
@@ -343,8 +333,8 @@ def run_local_pg_tool(
     return subprocess.CompletedProcess(
         args=raw.args,
         returncode=raw.returncode,
-        stdout=_decode_pg_output(raw.stdout),
-        stderr=_decode_pg_output(raw.stderr),
+        stdout=decode_pg_output(raw.stdout),
+        stderr=decode_pg_output(raw.stderr),
     )
 
 
@@ -436,8 +426,8 @@ def run_docker_pg_tool(
             stdin_handle.close()
         if stdout_handle is not None:
             stdout_handle.close()
-    stderr = _decode_pg_output(raw.stderr)
-    stdout = '' if stdout_path is not None else _decode_pg_output(raw.stdout)
+    stderr = decode_pg_output(raw.stderr)
+    stdout = '' if stdout_path is not None else decode_pg_output(raw.stdout)
     return subprocess.CompletedProcess(args=cmd[:6], returncode=raw.returncode, stdout=stdout, stderr=stderr)
 
 
@@ -552,7 +542,7 @@ def dump_mysql(section: dict[str, str], dest: Path) -> None:
         args[3:3] = ['-P', port]
     raw = subprocess.run(args, capture_output=True, check=False, env=env, timeout=DUMP_TIMEOUT_SEC)
     if raw.returncode != 0:
-        print(_decode_pg_output(raw.stderr) or _decode_pg_output(raw.stdout), file=sys.stderr)
+        print(decode_pg_output(raw.stderr) or decode_pg_output(raw.stdout), file=sys.stderr)
         raise BackupError(t('db_backup_tool_failed', label='mysqldump', code=raw.returncode))
     dest.write_bytes(raw.stdout or b'')
     if dest.stat().st_size == 0:
@@ -584,7 +574,7 @@ def restore_mysql(section: dict[str, str], source: Path) -> None:
         timeout=DUMP_TIMEOUT_SEC,
     )
     if raw.returncode != 0:
-        print(_decode_pg_output(raw.stderr) or _decode_pg_output(raw.stdout), file=sys.stderr)
+        print(decode_pg_output(raw.stderr) or decode_pg_output(raw.stdout), file=sys.stderr)
         raise BackupError(t('db_backup_tool_failed', label='mysql', code=raw.returncode))
 
 
@@ -602,7 +592,7 @@ def dump_mssql(section: dict[str, str], dest: Path) -> None:
     env = {**os.environ, 'SQLCMDPASSWORD': section.get('password') or ''}
     raw = subprocess.run(args, capture_output=True, check=False, env=env, timeout=DUMP_TIMEOUT_SEC)
     if raw.returncode != 0:
-        print(_decode_pg_output(raw.stderr) or _decode_pg_output(raw.stdout), file=sys.stderr)
+        print(decode_pg_output(raw.stderr) or decode_pg_output(raw.stdout), file=sys.stderr)
         raise BackupError(t('db_backup_tool_failed', label='sqlcmd', code=raw.returncode))
     if not dest.is_file():
         raise BackupError(t('db_backup_empty_dump', alias=section['alias']))
@@ -627,7 +617,7 @@ def restore_mssql(section: dict[str, str], source: Path) -> None:
     env = {**os.environ, 'SQLCMDPASSWORD': section.get('password') or ''}
     raw = subprocess.run(args, capture_output=True, check=False, env=env, timeout=DUMP_TIMEOUT_SEC)
     if raw.returncode != 0:
-        print(_decode_pg_output(raw.stderr) or _decode_pg_output(raw.stdout), file=sys.stderr)
+        print(decode_pg_output(raw.stderr) or decode_pg_output(raw.stdout), file=sys.stderr)
         raise BackupError(t('db_backup_tool_failed', label='sqlcmd', code=raw.returncode))
 
 

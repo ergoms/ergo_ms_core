@@ -230,6 +230,9 @@ execute_command_string() {
   else
     # Execute as shell command (backward compatibility)
     cd "$root" || exit 1
+    if [[ "$cmd_string" =~ ^node([[:space:]]|$) ]]; then
+      _ergoms_prepend_nodejs_path "$root"
+    fi
     # shellcheck disable=SC2086
     exec $cmd_string "${user_args[@]}"
   fi

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from security.catalog import Control, SecurityCatalog
+from security.checkers.class_bases import base_names
 from security.report import Finding
 
 _MIXIN_NAME = 'ObjectPermissionMixin'
@@ -38,20 +39,6 @@ _SKIP_CLASS_NAMES = frozenset({
     'BaseGenericViewSet',
     'BaseViewSetGlobalAdmin',
 })
-
-
-def _sev(control: Control) -> str:
-    return 'error' if control.violation == 'error' else 'warning'
-
-
-def _base_names(node: ast.ClassDef) -> set[str]:
-    names: set[str] = set()
-    for base in node.bases:
-        if isinstance(base, ast.Name):
-            names.add(base.id)
-        elif isinstance(base, ast.Attribute):
-            names.add(base.attr)
-    return names
 
 
 def _class_mentions(node: ast.ClassDef, markers: frozenset[str]) -> bool:
@@ -107,7 +94,7 @@ def find_raw_model_viewsets(core_api_src: Path) -> list[str]:
                 continue
             if node.name in _SKIP_CLASS_NAMES:
                 continue
-            bases = _base_names(node)
+            bases = base_names(node)
             if not (bases & _VIEWSET_BASES):
                 continue
             if bases & _SAFE_BASES:
@@ -150,7 +137,7 @@ def run(control: Control, catalog: SecurityCatalog, context: dict[str, Any]) -> 
         return Finding(
             control_id=control.id,
             title=control.title,
-            severity=_sev(control),
+            severity=control.violation_severity,
             message=(
                 f'уровень {level} требует object-level permissions, '
                 f'но класс {_MIXIN_NAME} не найден в core/api/src/core'
