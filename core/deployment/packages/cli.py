@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 _PACKAGES_PKG_DIR = Path(__file__).resolve().parent
 _DEPLOYMENT_DIR = _PACKAGES_PKG_DIR.parent
 _PROJECT_ROOT = _DEPLOYMENT_DIR.parent.parent
+sys.path.insert(0, str(_PROJECT_ROOT))
 if str(_DEPLOYMENT_DIR) not in sys.path:
     sys.path.insert(0, str(_DEPLOYMENT_DIR))
 
@@ -131,22 +133,35 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     root = _resolve_root(args.root)
+    from env_file_loader import load_project_env
+    os.environ.setdefault('DISABLED_MODULES', load_project_env(root).get('DISABLED_MODULES', ''))
+    from runtime_requirements.catalog import TOOLS
+    from runtime_requirements.phase import installing
+    if not installing() and (args.command == 'install-required' or (args.command == 'install' and args.name in TOOLS)):
+        print('Установка доступна только в ходе установки или обновления системы.', file=sys.stderr)
+        cmd_status(root, getattr(args, 'name', None))
+        return 1
 
     if args.command in ('requirements', 'install-required'):
         try:
             if args.command == 'install-required':
                 return install_required_tools(root, include_optional=args.include_optional)
             plan = resolve_plan(root)
+            from core.shared.tools.inventory import inspect_plan
+            from runtime_requirements.routing import routing_plan
+            _, plan['assignments'] = routing_plan(root, plan)
+            plan['availability'] = inspect_plan(root, plan)
             if args.json:
                 print(json.dumps(plan, ensure_ascii=False))
             else:
                 for entry in plan['tools']:
                     policy = 'required' if entry['required'] else 'optional'
-                    print(f"{entry['name']}: {policy} ({', '.join(entry['modules'])})")
+                    state = plan['availability'].get(entry['name'], {})
+                    print(f"{entry['name']}: {state.get('status', 'unknown')} {state.get('reason', '')} {policy} ({', '.join(entry['modules'])})")
                 print('Python groups: ' + ', '.join(plan['python_groups']))
                 print(format_console('ok', 'runtime_requirements.yaml проверены'))
             return 0
-        except (RuntimeRequirementsError, PackageRegistryError) as exc:
+        except (RuntimeRequirementsError, PackageRegistryError, OSError) as exc:
             print(format_console('error', str(exc)), file=sys.stderr)
             return 1
     if args.command == 'list':

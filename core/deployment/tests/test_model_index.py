@@ -55,11 +55,18 @@ class ModelIndexTests(unittest.TestCase):
         self.assertEqual(index['schema_version'], 1)
         self.assertEqual([m['ready'] for m in index['models']], [True, False])
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': ''})
+    def test_runtime_cannot_opt_in_to_download(self):
+        with patch('model_index.registry.install_snapshot') as install, self.assertRaises(ModelIndexError):
+            resolve_local_model(self.root, 'huggingface', 'team/model', allow_download=True)
+        install.assert_not_called()
+
     def test_missing_model_does_not_fall_back_to_network_id(self):
         with patch('model_index.registry.install_snapshot') as install, self.assertRaises(ModelIndexError):
             resolve_local_model(self.root, 'huggingface', 'team/model')
         install.assert_not_called()
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': 'setup'})
     def test_default_install_and_repeat_download_required_once(self):
         def download(root, name, **kwargs):
             self.ready(name)
@@ -73,6 +80,7 @@ class ModelIndexTests(unittest.TestCase):
         self.assertTrue((self.root / 'virtual_env/cache/model_index.json').is_file())
         self.assertFalse(huggingface_snapshot_dir(self.root, 'team/optional').exists())
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': 'setup'})
     def test_optional_first_use_requires_explicit_permission(self):
         with self.assertRaises(ModelIndexError):
             resolve_local_model(self.root, 'huggingface', 'team/optional')
@@ -81,6 +89,7 @@ class ModelIndexTests(unittest.TestCase):
         self.assertTrue(reference['ready'])
         self.assertTrue(Path(reference['local_path']).is_dir())
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': 'setup'})
     def test_success_code_with_incomplete_weights_is_rejected(self):
         with patch('model_index.registry.install_snapshot', return_value=0), self.assertRaises(ModelIndexError):
             resolve_local_model(self.root, 'huggingface', 'team/model', allow_download=True)
@@ -119,6 +128,7 @@ class ModelIndexTests(unittest.TestCase):
         self.provider('import json; print(json.dumps('+repr(raw)+'))')
         self.assertEqual(resolve_local_model(self.root, 'test', 'model')['local_path'], str(dest.resolve()))
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': 'setup'})
     def test_external_provider_install_is_checked_and_not_repeated(self):
         self.provider('''import argparse,json
 from pathlib import Path
@@ -173,6 +183,7 @@ print(json.dumps({'models':[record]} if args.action=='list' else record))
         self.assertIn('model_index/cli.py install --root /app', run.call_args.args[0])
         self.assertEqual(run.call_args.kwargs['project_root'],self.root)
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': 'setup'})
     def test_json_install_keeps_legacy_downloader_messages_on_stderr(self):
         from contextlib import redirect_stdout, redirect_stderr
         import io

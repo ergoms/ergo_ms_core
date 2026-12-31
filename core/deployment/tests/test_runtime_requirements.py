@@ -57,7 +57,7 @@ class RuntimeRequirementsTests(unittest.TestCase):
         self.assertEqual(plan['python_groups'], ['analytics'])
 
     def test_invalid_versions_keys_types_and_duplicates_are_errors(self):
-        for kwargs in ({'schema_version': 2}, {'schema_version': True}, {'typo': []}, {'tools': 'ollama'}, {'tools': ['ollama', 'ollama']}, {'tools': [{'name': 'ollama', 'required': 'false'}]}, {'python': {'groups': 'analytics'}}, {'models': [{'provider': 'other', 'name': 'x'}]}):
+        for kwargs in ({'schema_version': 3}, {'schema_version': True}, {'typo': []}, {'tools': 'ollama'}, {'tools': ['ollama', 'ollama']}, {'tools': [{'name': 'ollama', 'required': 'false'}]}, {'python': {'groups': 'analytics'}}, {'models': [{'provider': 'other', 'name': 'x'}]}):
             with self.subTest(kwargs=kwargs):
                 self.manifest(**kwargs)
                 with self.assertRaises(RuntimeRequirementsError):

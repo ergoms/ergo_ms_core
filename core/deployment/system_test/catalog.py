@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .cases.base import SystemCase
 from .cases.browser import BrowserCoreCase
-from .cases.commands import CommandsSmokeCase
+from .cases.commands import CommandsSmokeCase, ConsoleCommandCase
 from .cases.install import InstallFromScratchCase
 from .cases.os_services import OsServicesInstalledCase
 from .cases.performance import ReadyLatencyCase
@@ -40,7 +40,7 @@ def cases_for_suite(
     if suite == SUITE_INSTALL:
         return [InstallFromScratchCase()]
     if suite == SUITE_COMMANDS:
-        return [CommandsSmokeCase()]
+        return [CommandsSmokeCase(), ConsoleCommandCase()]
     if suite == SUITE_SCENARIOS:
         return scenario_cases(all_specs_mode=False, spec_ids=spec_ids)
     if suite == SUITE_SECURITY:
@@ -55,6 +55,7 @@ def cases_for_suite(
         items: list[SystemCase] = [
             InstallFromScratchCase(),
             CommandsSmokeCase(),
+            ConsoleCommandCase(),
             SecurityLiveCase(),
             ReadyLatencyCase(),
             BrowserCoreCase(),

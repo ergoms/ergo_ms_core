@@ -1,0 +1,6 @@
+console_socket: "Сокет консоли — {path}"
+console_usage: "Проверьте команду и аргументы в ergoms help console."
+console_linux: "Запустите команду на управляющем узле Linux."
+console_checkout: "Нет консоли в {path}. Укажите каталог ergo_ms_console в ERGO_CONSOLE_ROOT."
+console_node: "Для сборки клиента выполните ergoms install-nodejs и ergoms npm run install:all."
+console_exec: "Не удалось запустить {path}. {reason}"

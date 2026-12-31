@@ -29,6 +29,7 @@ _SETUP_COMMANDS = frozenset({'setup', 'setup-full', 'setup_full'})
 # Долгие процессы уже пишут в свои файлы (api.log, client-dev.log, …).
 _SKIP_COMMANDS = frozenset({
     'logs',
+    'console',  # Docker Compose нужен TTY для интерактивного ввода пароля.
     'help',
     'dev',
     'start-client',

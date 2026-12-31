@@ -81,6 +81,13 @@ class BrowserCoreCase(SystemCase):
 def _playwright_env(workspace, extra: dict[str, str]) -> dict[str, str]:
     run_env = os.environ.copy()
     run_env.update(extra)
+    if os.name == 'posix':
+        from project_layout import package_dir
+        alsa = next(package_dir(workspace, 'alsa').rglob('libasound.so.2'), None)
+        if alsa:
+            run_env['LD_LIBRARY_PATH'] = os.pathsep.join(
+                filter(None, (str(alsa.parent), run_env.get('LD_LIBRARY_PATH')))
+            )
     node_bin = nodejs_bin_dir(workspace)
     npm_bin = npm_root_dir(workspace) / 'node_modules' / '.bin'
     sep = ';' if os.name == 'nt' else ':'

@@ -61,6 +61,27 @@ sections:
     summary: Проверить локальный ergoms и на Linux поставить /usr/local/bin/ergoms
   - name: uninstall-cli
     summary: Снять системную ссылку /usr/local/bin/ergoms; файлы в bin не удаляются
+- id: console
+  group: work
+  title: ERGO MS Console
+  about: закрытая консоль инфраструктуры
+  note: Требуются Linux, Docker Compose и отдельная копия ergo_ms_console рядом с ERGO MS или по пути ERGO_CONSOLE_ROOT.
+  commands:
+  - name: console
+    summary: Показать команды и путь к сокету
+  static_lines:
+  - ergoms console up — собрать и запустить или обновить консоль
+  - ergoms console status — проверить состояние контейнера
+  - ergoms console stop — остановить консоль, сохранив базу
+  - ergoms console build — собрать клиент на компонентах ядра
+  - ergoms console createsuperuser — создать администратора
+  - ergoms console changepassword <имя> — сменить пароль
+  - ergoms console clearsessions — удалить истёкшие сеансы
+  - ergoms console collect — обновить снимок один раз
+  - ergoms console live — запустить мониторинг ресурсов в терминале
+  - ergoms console install-live — установить фоновую службу мониторинга ресурсов
+  - ergoms console install-collector [user@api /путь/к/ядру] — установить таймер сбора
+  - ergoms console test — проверить консоль с отдельной базой
 - id: development
   help: dev
   group: work

@@ -176,6 +176,7 @@ RUN poetry run pip install --no-cache-dir \
 ENV HF_HOME=/app/virtual_env/cache/huggingface
 # Последним слоем: правка развёртывания не переустанавливает пакеты выше.
 COPY core/deployment ./core/deployment
+RUN ERGO_TOOLS_PHASE=update PYTHONPATH=/app python core/deployment/scripts/prepare_swarm_packages.py
 CMD ["python", "core/api/scripts/start_celery_worker.py"]
 
 # Последняя стадия — прежний образ Compose. Сборка без --target её и берёт.

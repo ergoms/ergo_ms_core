@@ -17,7 +17,7 @@ alwaysApply: false
 
 ## Обязательно
 
-1. Общий portable-инструмент — в `core_packages.yaml`, потребности модулей — в `runtime_requirements.yaml` версии 1. Специфичные инструменты поддерживаются в `modules/<name>/packages.yaml`. Не копируй download/extract в Django management.
+1. Общий portable-инструмент — в `core_packages.yaml`, потребности модулей — в `runtime_requirements.yaml` версии 2. Версия 1 читается для совместимости. Специфичные инструменты поддерживаются в `modules/<name>/packages.yaml`. Не копируй download/extract в Django management.
 2. `kind: archive` — URL/marker/платформа в YAML; общий installer ядра.
 3. `kind: custom` — скрипт относительно корня модуля или `core/deployment`; запуск **subprocess**, без `import modules.<name>.api`. Если после копирования файлов нужен шаг в уже существующей БД (`CREATE EXTENSION` и т.п.), поставь `always_run: true` и сделай installer идемпотентным: маркер не должен отменять этот шаг.
 4. Пути только через `project_layout` / `package_dir`.
@@ -42,18 +42,15 @@ installer: api.management.commands.install_x:Command
 ```
 
 ```yaml
-# GOOD — hook модуля
-module: <name>
-packages:
-  ffmpeg:
-    kind: archive
-    dest: ffmpeg
-    platforms:
-      windows:
-        url: "https://…"
-        archive: zip
-        strip_top_dir: true
-        marker: bin/ffmpeg.exe
+# GOOD — runtime_requirements.yaml
+schema_version: 2
+tools:
+  - name: libreoffice
+    operations: [document.to_pdf]
+  - name: tesseract
+    operations: [ocr.page]
+    languages: [rus, eng]
+    required: false
 ```
 
 ## Схема модуля
@@ -85,17 +82,19 @@ packages:
 |---------|------------|
 | `ergoms package-list` | Реестр + installed |
 | `ergoms package-status [name]` | Детали |
-| `ergoms package-install <name> [--force] [--refresh]` | Установка |
-| `ergoms package-uninstall <name> [--purge-extra]` | Удаление dest (+ extra_dirs) |
+| `ergoms package-install <name> [--force] [--refresh]` | Для управляемых инструментов только внутри подготовки выпуска |
+| `ergoms package-uninstall <name> [--purge-extra]` | Удаление отдельного пакета после проверки путей и потребителей |
 | `ergoms runtime-check [--json]` | Проверить манифесты и ссылки без установки |
 | `ergoms runtime-install-tools [--include-optional]` | Установка через тот же реестр |
 
-В `setup-full` runtime-инструменты устанавливаются после Python/npm в отдельном
-процессе venv, до загрузки моделей. Старый `packages.yaml` может ссылаться на
-общий инструмент через `<tool>: {use: <tool>}`; переопределение запрещено.
-Схема и правила перехода: [runtime-requirements.md](../../.docs/runtime-requirements.md).
+## Выполнение операций
 
-Модульные алиасы (`<name>:install-…`) должны вызывать `package-install` / `package-uninstall`, а не дублировать логику.
+- Ядро принимает только операции из `core/deployment/runtime_requirements/catalog.py`. Модуль вызывает функции из `core.shared.tools`. Путь к программе, адрес загрузки и аргументы командной строки остаются в ядре. Для совместимости в `packages.yaml` допустима ссылка `ffmpeg: {use: ffmpeg}`.
+- Поле `queues` ограничивает требование очередями из `task_footprint.yaml`. По умолчанию программа нужна рабочему процессу на узле задачи. Администратор может назначить очередь через `ERGO_TOOL_ROUTES`, например `{"export":"worker-2"}`. Назначение переносит задачу целиком. Оно имеет приоритет над размещением по умолчанию. При отсутствии исполнителя с нужными операциями, ресурсами или сетью очередь ждёт.
+- Для отдельной файловой операции зарегистрируй проверку источника в `TOOLS_INPUTS`. Доверенный сервер передаёт в `core.tools.submit` пользователя, имя модуля, операцию, UUID источника и UUID запроса. Для чтения и отмены есть `core.tools.status` и `core.tools.cancel`. Доступ повторно проверяется у владельца объекта. Не передавай от клиента путь или произвольную команду.
+- Ядро готовит программы только при установке и обновлении. Для Swarm подготовка входит в сборку образа. Профиль выбирает дополнительные программы через `ERGO_OPTIONAL_TOOLS` и модели через `ERGO_OPTIONAL_MODELS` (списки через запятую, модель задаётся как `provider:name`). Не задавай вручную внутреннюю метку фазы и не вызывай установщики из рабочих процессов. Вне подготовки выпуска проверяй `ergoms runtime-check --json` и `ergoms runtime-models --json`.
+- Подготовка расширений БД идёт до миграций. Внешний PostgreSQL проверяется без изменения расширений. Каталог PostgreSQL, общие веса и пакеты с активными потребителями защищены от общего удаления.
+- В `publications` допустимы только объявления `{provider: ollama, name: ..., base: ...}`. Обучение сохраняет версию GGUF. Только обновление проверяет контрольную сумму и регистрирует отдельный тег, настройки активной модели не перезаписываются.
 
 ## Связанные правила
 

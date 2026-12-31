@@ -479,8 +479,8 @@ class SwarmStackTests(unittest.TestCase):
         self.assertEqual(worker['stop_grace_period'], '60s')
         self.assertIn('/var/run/docker.sock', str(worker['volumes']))
         self.assertIn('ergo_worker_cache', text)
-        self.assertIn('ergo_worker_packages', text)
-        self.assertIn('prepare_swarm_packages.py', str(worker['command']))
+        self.assertNotIn('ergo_worker_packages', text)
+        self.assertNotIn('prepare_swarm_packages.py', str(worker['command']))
         self.assertNotIn('vacancies_parser', text)
         agent = data['services']['ergo-celery-agent']
         self.assertNotIn('docker.sock', str(agent))
@@ -618,6 +618,10 @@ class PlanTtlAndLastPlanTests(unittest.TestCase):
             def scan_iter(self, match: str = '*'):
                 yield f'{PLAN_KEY_PREFIX}worker-a'
                 yield f'{PLAN_KEY_PREFIX}worker-b'
+                yield f'{PLAN_KEY_PREFIX}offline'
+
+            def exists(self, key: str) -> bool:
+                return not key.endswith(':offline')
 
             def expire(self, key: str, ttl: int) -> bool:
                 self.expired.append((key, ttl))

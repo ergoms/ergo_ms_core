@@ -1,0 +1,6 @@
+console_socket: "Socket de la console — {path}"
+console_usage: "Vérifiez la commande et ses arguments avec ergoms help console."
+console_linux: "Exécutez cette commande sur le gestionnaire Linux."
+console_checkout: "Console introuvable dans {path}. Indiquez la copie de ergo_ms_console dans ERGO_CONSOLE_ROOT."
+console_node: "Exécutez ergoms install-nodejs et ergoms npm run install:all pour compiler le client."
+console_exec: "Impossible de lancer {path}. {reason}"

@@ -207,6 +207,7 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
             return
         ignore = shutil.ignore_patterns(
             'virtual_env',
+            'media',
             'logs',
             '.git',
             'node_modules',
@@ -237,6 +238,12 @@ class HostWorktreeEnvironment(IsolatedEnvironment):
                 '.compose.databases.yaml',
             ),
         )
+
+        # Исполняемые проверки инструментов — часть текущего выпуска, как и deployment.
+        tools = self.workspace / 'core' / 'shared' / 'tools'
+        if tools.is_dir():
+            shutil.copytree(tools, self.tree_root / 'core' / 'shared' / 'tools', dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
 
         # Манифесты тоже могут отличаться от HEAD. Пакеты ставим с нуля.
         for name in ('package.json', 'package-lock.json'):

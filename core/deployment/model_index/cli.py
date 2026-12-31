@@ -3,12 +3,15 @@
 import argparse
 from contextlib import redirect_stdout
 import json
+import os
 from pathlib import Path
 import sys
 
 DEPLOYMENT = Path(__file__).resolve().parents[1]
 if str(DEPLOYMENT) not in sys.path:
     sys.path.insert(0, str(DEPLOYMENT))
+
+sys.path.insert(0, str(DEPLOYMENT.parents[1]))
 
 from cli_locale import t  # noqa: E402
 from console_tags import configure_stdio_utf8, format_console  # noqa: E402
@@ -33,9 +36,14 @@ def main(argv=None):
         if command == 'resolve':
             child.add_argument('--allow-download', action='store_true')
     args = parser.parse_args(argv)
+    if args.command == 'install' or getattr(args, 'allow_download', False):
+        from runtime_requirements.phase import require_installation
+        require_installation()
     args.json = getattr(args, 'json', False)
     try:
         root = getattr(args, 'root', DEPLOYMENT.parents[1]).resolve()
+        from env_file_loader import load_project_env
+        os.environ.setdefault('DISABLED_MODULES', load_project_env(root).get('DISABLED_MODULES', ''))
         if not (root / 'pyproject.toml').is_file():
             raise ModelIndexError(t('project_root_not_found'))
         if args.command == 'resolve' or (args.command == 'install' and args.model):

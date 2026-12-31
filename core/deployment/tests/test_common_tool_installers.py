@@ -165,6 +165,7 @@ class CommonToolInstallerTests(unittest.TestCase):
             self.assertIn('--refresh', argv)
             self.assertEqual(argv[argv.index('--root') + 1], str(self.root))
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': 'update'})
     def test_chrome_and_tesseract_cli_accept_force_with_refresh(self):
         (self.root / 'pyproject.toml').write_text('[tool.poetry]\n', encoding='utf-8')
         for installer in (chrome, tesseract):
@@ -172,6 +173,7 @@ class CommonToolInstallerTests(unittest.TestCase):
                 self.assertEqual(installer.main(['--root', str(self.root), '--force', '--refresh']), 0)
             install.assert_called_once_with(self.root, force=True, refresh=True)
 
+    @patch.dict(os.environ, {'ERGO_TOOLS_PHASE': 'setup'})
     def test_truncated_tesseract_binary_is_not_ready_for_setup(self):
         from packages.installer import install_package
 

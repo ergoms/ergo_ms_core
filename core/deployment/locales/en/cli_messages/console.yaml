@@ -1,0 +1,6 @@
+console_socket: "Console socket — {path}"
+console_usage: "Check the command and arguments with ergoms help console."
+console_linux: "Run this command on the Linux manager."
+console_checkout: "Console not found at {path}. Set ERGO_CONSOLE_ROOT to the ergo_ms_console checkout."
+console_node: "Run ergoms install-nodejs and ergoms npm run install:all to build the client."
+console_exec: "Could not start {path}. {reason}"

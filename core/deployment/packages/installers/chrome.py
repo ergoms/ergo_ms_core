@@ -180,6 +180,8 @@ def install(root: Path, *, force: bool = False, refresh: bool = False) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from runtime_requirements.phase import require_installation
+    require_installation()
     configure_stdio_utf8()
     parser = argparse.ArgumentParser(description='Установка Chrome for Testing')
     parser.add_argument('--root', type=Path, default=PROJECT_ROOT)

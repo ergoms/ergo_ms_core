@@ -218,6 +218,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from runtime_requirements.phase import require_installation
+    require_installation()
     configure_stdio_utf8()
     args = build_parser().parse_args(argv)
     return install_ollama(args.root.resolve(), force=args.force, refresh=args.refresh)

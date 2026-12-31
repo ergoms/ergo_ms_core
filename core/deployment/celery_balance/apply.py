@@ -31,13 +31,15 @@ def try_pool_resize(
     previous: int | None,
 ) -> bool:
     """Celery control pool_grow/pool_shrink — только prefork; иначе False."""
-    if plan.pool != 'prefork':
+    if plan.pool != 'prefork' or not plan.hostname:
         return False
     if previous is None or previous == plan.concurrency:
         return False
     delta = plan.concurrency - previous
     action = 'pool_grow' if delta > 0 else 'pool_shrink'
     amount = abs(delta)
+    # Без адресата Celery меняет все пулы брокера, включая другие узлы.
+    destination = plan.hostname if '@' in plan.hostname else f'celery@{plan.hostname}'
     python = sys.executable
     env = os.environ.copy()
     env.setdefault('PYTHONPATH', '')
@@ -54,6 +56,7 @@ def try_pool_resize(
                 'src',
                 'control',
                 '--timeout=3',
+                f'--destination={destination}',
                 action,
                 str(amount),
             ],

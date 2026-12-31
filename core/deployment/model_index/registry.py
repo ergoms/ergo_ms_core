@@ -13,8 +13,9 @@ import yaml
 from huggingface.registry import load_resolved_models
 from huggingface.snapshot import install as install_snapshot
 from lifecycle.modules.catalog import ModuleCatalog
-from project_layout import cache_dir, huggingface_snapshot_dir, huggingface_snapshot_ready, huggingface_trained_models_dir
+from project_layout import virtual_env_dir, cache_dir, huggingface_snapshot_dir, huggingface_snapshot_ready, huggingface_trained_models_dir
 from runtime_requirements import model_entries
+from runtime_requirements.phase import installing, updating
 from yaml_documents import load_unique_yaml
 
 
@@ -32,6 +33,9 @@ class Provider:
 def discover_providers(root: Path) -> dict[str, Provider]:
     root = root.resolve()
     providers = {'huggingface': Provider('huggingface', huggingface_trained_models_dir(root))}
+    speech = root / 'core/deployment/packages/installers/video_models.py'
+    if speech.is_file() and any(model_entries(m, 'speech') for m in ModuleCatalog.from_env(root).iter_module_dirs()):
+        providers['speech'] = Provider('speech', virtual_env_dir(root) / 'trained_models', speech)
     for module in ModuleCatalog.from_env(root).iter_module_dirs():
         hook = module / 'model_providers.yaml'
         if not hook.is_file():
@@ -63,16 +67,18 @@ def discover_providers(root: Path) -> dict[str, Provider]:
     return providers
 
 
-def _invoke(root, provider, action, name='', *, force=False):
+def _invoke(root, provider, action, name='', *, force=False, artifact=None):
     command = [sys.executable, str(provider.script), action, '--root', str(root)]
     if name:
         command += ['--model', name]
+    if artifact is not None:
+        command += ['--artifact', str(artifact)]
     if force:
         command += ['--force']
     try:
         result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE,
-                                stderr=None if action == 'install' else subprocess.PIPE, text=True,
-                                encoding='utf-8', timeout=7200 if action == 'install' else 60)
+                                stderr=None if action in ('install', 'publish') else subprocess.PIPE, text=True,
+                                encoding='utf-8', timeout=7200 if action in ('install', 'publish') else 60)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ModelIndexError(f'Провайдер {provider.name} недоступен') from exc
     if result.returncode:
@@ -119,7 +125,7 @@ def build_index(root: Path) -> dict:
     providers = discover_providers(root)
     unavailable = []
     for module in ModuleCatalog.from_env(root).iter_module_dirs():
-        for provider in ('huggingface', 'ollama'):
+        for provider in ('huggingface', 'ollama', 'speech'):
             if provider not in providers and model_entries(module, provider):
                 for entry in model_entries(module, provider):
                     name = entry.get('name') or entry.get('repo') or os.environ.get(entry.get('env', ''), '') or entry.get('default') or entry.get('env')
@@ -151,6 +157,8 @@ def build_index(root: Path) -> dict:
 
 
 def resolve_local_model(root: Path, provider_name: str, name: str, *, allow_download=False, force=False) -> dict:
+    if allow_download and not installing():
+        raise ModelIndexError('Модели можно загружать только при подготовке выпуска')
     root = root.resolve()
     provider = discover_providers(root).get(provider_name)
     if provider is None:
@@ -172,10 +180,17 @@ def resolve_local_model(root: Path, provider_name: str, name: str, *, allow_down
 
 
 def install_models(root: Path, *, include_optional=False) -> dict:
+    if not installing():
+        raise ModelIndexError('Установка моделей возможна только при подготовке выпуска')
     index = build_index(root)
+    extras = {item.strip() for item in os.getenv('ERGO_OPTIONAL_MODELS', '').split(',') if item.strip()}
+    if extras.difference(f"{m['provider']}:{m['name']}" for m in index['models']):
+        raise ModelIndexError('Неизвестная модель в ERGO_OPTIONAL_MODELS')
     for model in index['models']:
-        if model['required'] or include_optional:
+        if model['required'] or include_optional or f"{model['provider']}:{model['name']}" in extras:
             resolve_local_model(root, model['provider'], model['name'], allow_download=True)
+    if updating():
+        publish_pending(root)
     index = build_index(root)
     write_index(root, index)
     return index
@@ -197,3 +212,19 @@ def write_index(root: Path, index: dict) -> Path:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
     return target
+
+def publish_pending(root):
+    from runtime_requirements.plan import resolve_plan
+    from core.shared.tools.artifacts import publish
+
+    providers = discover_providers(root)
+    for declaration in resolve_plan(root)['publications']:
+        def register(tag, path):
+            provider = providers.get(declaration['provider'])
+            if not provider or not provider.script:
+                raise ModelIndexError('Недоступен провайдер для публикации модели')
+            response = _invoke(root, provider, 'publish', tag, artifact=path)
+            if response != {'published': tag}:
+                raise ModelIndexError('Провайдер не подтвердил публикацию модели')
+
+        publish(root, declaration['module'], declaration['name'], declaration['base'], register)

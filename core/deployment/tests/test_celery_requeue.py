@@ -16,7 +16,7 @@ def _held(*pairs: tuple[str, str]) -> list[HeldTask]:
 
 
 class TagsToRestoreTests(unittest.TestCase):
-    def test_no_consumer_returns_even_fresh_heartbeat(self) -> None:
+    def test_detached_queue_keeps_fresh_heartbeat(self) -> None:
         now = 1_000.0
         tags = tags_to_restore(
             _held(('a', 'hh_dump')),
@@ -24,7 +24,14 @@ class TagsToRestoreTests(unittest.TestCase):
             set(),
             now,
         )
-        self.assertEqual(tags, ['a'])
+        self.assertEqual(tags, [])
+
+    def test_detached_queue_waits_for_first_heartbeat(self) -> None:
+        tags = tags_to_restore(
+            _held(('new', 'sample'), ('orphan', 'sample'), ('old', 'sample')),
+            {'old': 10}, set(), 1_000.0, recent_deliveries={'new'},
+        )
+        self.assertEqual(tags, ['orphan', 'old'])
 
     def test_live_queue_keeps_fresh_heartbeat(self) -> None:
         now = 1_000.0

@@ -27,15 +27,23 @@ class VerifyRequiredModelsStep(DeploymentStep):
 
 
 class InstallRuntimeModelsStep(DeploymentStep):
+    def __init__(self, *, update=False):
+        self.phase = 'update' if update else 'setup'
+
     @property
     def name(self):
         return 'install_runtime_models'
 
-    def should_run(self, ctx):
-        return ctx.runtime == 'docker'
-
     def run(self, ctx):
-        shell = ('cd /app/core/api && PYTHONPATH=/app/core/api:/app poetry run python '
-                 '/app/core/deployment/model_index/cli.py install --root /app')
-        return StepResult(exit_code=docker_ops.run_api_oneoff(shell, mode=ctx.docker_mode,
-                          skip_infra_wait=True, project_root=ctx.project_root))
+        if ctx.runtime == 'docker':
+            shell = (f'cd /app/core/api && ERGO_TOOLS_PHASE={self.phase} PYTHONPATH=/app/core/api:/app '
+                     'poetry run python /app/core/deployment/model_index/cli.py install --root /app')
+            return StepResult(exit_code=docker_ops.run_api_oneoff(shell, mode=ctx.docker_mode,
+                              skip_infra_wait=True, project_root=ctx.project_root))
+        if not host_ops.venv_exists(ctx.project_root, ctx.platform):
+            return StepResult(exit_code=1, message='Для установки моделей необходимо окружение Python')
+        command = [str(host_ops.venv_python_exe(ctx.project_root, ctx.platform)),
+                   str(Path(__file__).resolve().parents[2] / 'model_index/cli.py'),
+                   'install', '--root', str(ctx.project_root)]
+        env = {**host_ops.api_env(ctx), **ctx.raw_env, 'ERGO_TOOLS_PHASE': self.phase}
+        return StepResult(exit_code=subprocess.call(command, cwd=ctx.project_root, env=env))

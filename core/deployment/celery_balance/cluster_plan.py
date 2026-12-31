@@ -42,6 +42,8 @@ class NodeView:
     devices: tuple[tuple[int, float], ...] = ()
     vram_total_mb: float = 0.0
     egress_ok: bool = True
+    operations: tuple[str, ...] = ()
+    tools_checked_at: str = ''
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +56,8 @@ class NodeView:
             'vram_free_mb': self.vram_free_mb,
             'utilization_pct': self.utilization_pct,
             'egress_ok': self.egress_ok,
+            'operations': list(self.operations),
+            'tools_checked_at': self.tools_checked_at,
         }
 
 
@@ -233,6 +237,8 @@ def plan_cluster(
     previous_limits: dict[str, dict[str, int]] | None = None,
     agent_ready: bool = True,
     quarantined: set[str] | None = None,
+    requirements: dict[str, set[str]] | None = None,
+    assignments: dict[str, str] | None = None,
 ) -> list[NodePlan]:
     """Доли очередей. Узлы, которых нет в списке, уже отсеяны по TTL."""
     if not nodes:
@@ -250,9 +256,28 @@ def plan_cluster(
         if spec.placement == PLACEMENT_AGENT and not agent_ready:
             spec = replace(spec, placement=PLACEMENT_PRIMARY)
         classes[queue] = spec.task_class
+        required = (requirements or {}).get(queue, set())
+        assigned = (assignments or {}).get(queue)
+        candidates = nodes
+        if required or assigned:
+            candidates = []
+            for node in nodes:
+                missing = required.difference(node.operations)
+                if assigned and node.node_id != assigned:
+                    reasons[node.node_id].append(f'{queue}: назначен узел {assigned}')
+                elif missing:
+                    reasons[node.node_id].append(f"{queue}: недоступны {', '.join(sorted(missing))}")
+                elif spec.needs_network and not node.egress_ok:
+                    reasons[node.node_id].append(f'{queue}: нет выхода в сеть')
+                elif not node.primary and (not agent_ready or queue in (quarantined or set())):
+                    continue
+                elif not assigned and spec.placement == PLACEMENT_PRIMARY and not node.primary:
+                    continue
+                elif _capacity(node, spec) > 0:
+                    candidates.append(node)
         blocked: list[NodeView] = []
         if spec.placement == PLACEMENT_AGENT:
-            eligible, split, blocked = _agent_share(spec, nodes)
+            eligible, split, blocked = _agent_share(spec, candidates)
             weights = []
             for node, slots in zip(eligible, split):
                 if node.primary and slots > 0 and any(not item.primary for item in eligible):
@@ -260,7 +285,7 @@ def plan_cluster(
                 else:
                     weights.append(_capacity(node, spec))
         else:
-            eligible = _eligible(spec, nodes)
+            eligible = _eligible(spec, candidates)
             weights = [_capacity(node, spec) for node in eligible]
             split = _split(spec.max_parallel, weights)
         for node in blocked:
@@ -299,7 +324,7 @@ def plan_cluster(
             )
             primary_slots = shares[holder.node_id].get(queue, 0)
             if elsewhere > 0 and primary_slots <= 0:
-                if spec.placement != PLACEMENT_GPU:
+                if spec.placement != PLACEMENT_GPU and holder in candidates:
                     held_on_primary.add(queue)
                 if queue not in paused[holder.node_id]:
                     paused[holder.node_id].append(queue)

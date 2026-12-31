@@ -39,7 +39,7 @@ class PullHuggingfaceModelsStep(DeploymentStep):
         code = subprocess.call(
             [str(venv_py), str(cli), 'install', '--root', str(ctx.project_root)],
             cwd=str(ctx.project_root),
-            env=host_ops.api_env(ctx),
+            env={**host_ops.api_env(ctx), 'ERGO_TOOLS_PHASE': 'setup'},
         )
         if code != 0:
             return StepResult(exit_code=code, message=t('hf_models_failed'))

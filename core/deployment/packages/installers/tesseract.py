@@ -211,6 +211,8 @@ def install(root: Path, *, force: bool = False, refresh: bool = False) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from runtime_requirements.phase import require_installation
+    require_installation()
     configure_stdio_utf8()
     parser = argparse.ArgumentParser(description='Install portable Tesseract into virtual_env/packages')
     parser.add_argument('--root', default=str(PROJECT_ROOT))

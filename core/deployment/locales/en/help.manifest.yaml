@@ -58,6 +58,26 @@ sections:
     summary: Check local ergoms and on Linux create /usr/local/bin/ergoms
   - name: uninstall-cli
     summary: Remove the /usr/local/bin/ergoms symlink; files in bin are kept
+- id: console
+  title: ERGO MS Console
+  about: private infrastructure console
+  note: Requires Linux, Docker Compose and an ergo_ms_console checkout next to ERGO MS or at ERGO_CONSOLE_ROOT.
+  commands:
+  - name: console
+    summary: Show commands and socket path
+  static_lines:
+  - ergoms console up — build and start or update the console
+  - ergoms console status — check container status
+  - ergoms console stop — stop the console and keep its database
+  - ergoms console build — build the client with core components
+  - ergoms console createsuperuser — create an administrator
+  - ergoms console changepassword <name> — change a password
+  - ergoms console clearsessions — clear expired sessions
+  - ergoms console collect — collect one snapshot
+  - ergoms console live — run resource monitoring in the terminal
+  - ergoms console install-live — install the resource monitoring service
+  - ergoms console install-collector [user@api /path/to/core] — install the collection timer
+  - ergoms console test — test with a separate database
 - id: development
   title: Local development
   about: local API, client, and background jobs

@@ -1,41 +1,31 @@
-"""
-Пакеты с полем swarm_worker ставятся в том воркера.
+"""Build the worker image once per release. No installers at worker startup."""
 
-Имена модулей сюда не пишутся: реестр сам находит packages.yaml.
-Повторный запуск пропускает пакет, у которого маркер уже лежит в томе.
-"""
-
-from __future__ import annotations
-
-import sys
 from pathlib import Path
+import sys
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
-_DEPLOYMENT_DIR = SCRIPTS_DIR.parent
-if str(_DEPLOYMENT_DIR) not in sys.path:
-    sys.path.insert(0, str(_DEPLOYMENT_DIR))
+DEPLOYMENT = Path(__file__).resolve().parents[1]
+ROOT = DEPLOYMENT.parents[1]
+sys.path[:0] = [str(ROOT), str(DEPLOYMENT)]
 
-from packages.installer import install_package  # noqa: E402
-from packages.registry import discover_packages  # noqa: E402
-
-
-def _root() -> Path:
-    mounted = Path('/app')
-    if (mounted / 'core' / 'deployment').is_dir():
-        return mounted
-    return _DEPLOYMENT_DIR.parent.parent
+from runtime_requirements.phase import require_installation  # noqa: E402
+from runtime_requirements.plan import install_required_tools, resolve_plan  # noqa: E402
+from model_index import resolve_local_model  # noqa: E402
 
 
-def main() -> int:
-    root = _root()
-    code = 0
-    for spec in discover_packages(root).values():
-        if not spec.swarm_worker:
+def main():
+    require_installation()
+    code = install_required_tools(ROOT, worker=True)
+    if code:
+        return code
+    plan = resolve_plan(ROOT)
+    # Speech operations need their complete local pipeline, including translation weights.
+    owners = {item['module'] for item in plan['models'] if item['provider'] == 'speech'}
+    for item in plan['models']:
+        if not item['required'] or item['module'] not in owners:
             continue
-        result = install_package(root, spec.name)
-        if result != 0:
-            code = result
-    return code
+        if item['provider'] in ('huggingface', 'speech'):
+            resolve_local_model(ROOT, item['provider'], item.get('repo') or item['name'], allow_download=True)
+    return 0
 
 
 if __name__ == '__main__':

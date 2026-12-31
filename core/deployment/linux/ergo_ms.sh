@@ -193,6 +193,9 @@ main() {
         --root=*)
           arg_root="${1#*=}"; shift ;;
         -h|--help)
+          if [[ "$command" == "console" ]]; then
+            print_usage "$detected_root" console
+          fi
           print_usage "$detected_root"; exit 0 ;;
         *)
           break ;;  # Rest are arguments for the command

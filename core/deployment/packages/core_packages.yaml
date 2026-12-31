@@ -134,3 +134,63 @@ packages:
     supports_refresh: true
     supported_platforms: [linux]
     marker_linux: docker-compose
+
+  ffmpeg:
+    kind: custom
+    dest: ffmpeg
+    marker_windows: bin/ffmpeg.exe
+    marker_linux: bin/ffmpeg
+    version: "n8.1-latest"
+    installer: packages/installers/ffmpeg.py
+    supports_refresh: true
+    always_run: true
+    supported_platforms: [windows, linux]
+    required_files:
+      windows: [bin/ffmpeg.exe, bin/ffprobe.exe]
+      linux: [bin/ffmpeg, bin/ffprobe]
+    platforms:
+      windows:
+        url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip"
+        archive: zip
+        strip_top_dir: true
+        marker: bin/ffmpeg.exe
+      linux:
+        url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz"
+        archive: tar.xz
+        strip_top_dir: true
+        marker: bin/ffmpeg
+  silero-models:
+    kind: custom
+    dest: silero-models
+    version: "d9355348e2781dc8fa25a135d1602c530afae24c"
+    installer: packages/installers/silero_models.py
+    always_run: true
+    supported_platforms: [windows, linux]
+    marker_windows: hubconf.py
+    marker_linux: hubconf.py
+    required_files:
+      windows: [models.yml, src/silero/silero.py]
+      linux: [models.yml, src/silero/silero.py]
+
+  pgvector:
+    kind: custom
+    dest: postgres
+    version: "0.8.6"
+    installer: packages/installers/pgvector.py
+    always_run: true
+    marker_windows: PGVECTOR_INSTALLED
+    marker_linux: PGVECTOR_INSTALLED
+    required_files:
+      windows: [share/extension/vector.control, lib/vector.dll]
+      linux: [share/extension/vector.control, lib/vector.so]
+
+  llama-cpp:
+    kind: custom
+    dest: llama-cpp
+    installer: packages/installers/llama_cpp.py
+    supported_platforms: [windows, linux]
+    marker_windows: llama-quantize.exe
+    marker_linux: llama-quantize
+    required_files:
+      windows: [convert_hf_to_gguf.py]
+      linux: [convert_hf_to_gguf.py]

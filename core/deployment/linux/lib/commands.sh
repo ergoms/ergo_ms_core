@@ -213,6 +213,10 @@ execute_command_string() {
       shell|linux)
         cd "$root" || exit 1
         _ergoms_prepend_nodejs_path "$root"
+        # Передаём аргументы простых Python-команд без повторного разбора оболочкой.
+        if [[ "$cmd_args" =~ ^virtual_env/python/bin/python[[:space:]](core/deployment/scripts/[a-zA-Z0-9_]+[.]py)$ ]]; then
+          exec virtual_env/python/bin/python "${BASH_REMATCH[1]}" "${user_args[@]}"
+        fi
         # Execute shell command as-is
         local full_command="$cmd_args"
         if [[ ${#user_args[@]} -gt 0 ]]; then

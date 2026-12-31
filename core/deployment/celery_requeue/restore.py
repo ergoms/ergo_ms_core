@@ -124,7 +124,16 @@ def requeue_orphaned(project_root: Path) -> RequeueResult:
         swarm_down=swarm_worker_down() if cluster_on else True,
     )
     now = time.time()
-    chosen = tags_to_restore(held, _heartbeats(client), live, now, STALE_SEC)
+    # Отписка может попасть между получением сообщения и первым тиком воркера.
+    recent = set()
+    if live is not None and any(item.routing_key not in live for item in held):
+        recent = {
+            tag.decode() if isinstance(tag, bytes) else str(tag)
+            for tag in client.zrangebyscore('unacked_index', now - STALE_SEC, '+inf')
+        }
+    chosen = tags_to_restore(
+        held, _heartbeats(client), live, now, STALE_SEC, recent_deliveries=recent,
+    )
     if not chosen:
         _drop_orphan_heartbeats(client, set(by_tag))
         if live is None and held:
@@ -162,4 +171,10 @@ def _drop_orphan_heartbeats(client, live_tags: set[str]) -> None:
         if tag not in live_tags:
             gone.append(tag)
     if gone:
-        client.hdel(HEARTBEAT_KEY, *gone)
+        # После снимка unacked могли появиться новые доставки и их пульс.
+        with client.pipeline() as pipe:
+            for tag in gone:
+                pipe.hexists('unacked', tag)
+            absent = [tag for tag, exists in zip(gone, pipe.execute()) if not exists]
+        if absent:
+            client.hdel(HEARTBEAT_KEY, *absent)

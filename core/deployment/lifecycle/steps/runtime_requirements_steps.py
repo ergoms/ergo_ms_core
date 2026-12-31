@@ -12,6 +12,9 @@ from lifecycle.steps.base import DeploymentStep, StepResult
 
 
 class RuntimeRequirementsStep(DeploymentStep):
+    def __init__(self, *, update=False):
+        self.phase = 'update' if update else 'setup'
+
     @property
     def name(self):
         return 'runtime_requirements'
@@ -20,7 +23,7 @@ class RuntimeRequirementsStep(DeploymentStep):
         if not host_ops.venv_exists(ctx.project_root, ctx.platform):
             return StepResult(exit_code=1, message='Для runtime-инструментов необходимо окружение Python')
         venv_python = str(host_ops.venv_python_exe(ctx.project_root, ctx.platform))
-        environment = {**host_ops.api_env(ctx), **ctx.raw_env}
+        environment = {**host_ops.api_env(ctx), **ctx.raw_env, 'ERGO_TOOLS_PHASE': self.phase}
         # Compose запускает хост (docker_ops на машине), поэтому ставится на хост и в docker-режиме тоже.
         if env_bool_key(ctx.raw_env, 'DOCKER_COMPOSE_INSTALL_PORTABLE'):
             installer = Path(__file__).resolve().parents[2] / 'packages' / 'installers' / 'docker_compose.py'
@@ -30,7 +33,7 @@ class RuntimeRequirementsStep(DeploymentStep):
         if ctx.runtime == 'docker':
             shell = (
                 'cd /app/core/api && '
-                'PYTHONPATH=/app/core/api:/app poetry run python '
+                f'ERGO_TOOLS_PHASE={self.phase} PYTHONPATH=/app/core/api:/app poetry run python '
                 '/app/core/deployment/packages/cli.py --root /app install-required'
             )
             return StepResult(exit_code=docker_ops.run_api_oneoff(shell, mode=ctx.docker_mode, skip_infra_wait=True, project_root=ctx.project_root))
@@ -38,3 +41,22 @@ class RuntimeRequirementsStep(DeploymentStep):
         command = [venv_python, str(script), '--root', str(ctx.project_root), 'install-required']
         code = subprocess.call(command, cwd=str(ctx.project_root), env=environment)
         return StepResult(exit_code=code)
+
+
+class DatabaseToolsStep(DeploymentStep):
+    @property
+    def name(self):
+        return 'database_tools'
+
+    def run(self, ctx):
+        if ctx.runtime == 'docker':
+            shell = ('cd /app/core/api && ERGO_TOOLS_PHASE=setup PYTHONPATH=/app/core/api:/app '
+                     'poetry run python -m commands prepare_tool_extensions --external')
+            return StepResult(exit_code=docker_ops.run_api_oneoff(shell, mode=ctx.docker_mode,
+                              project_root=ctx.project_root))
+        if not host_ops.venv_exists(ctx.project_root, ctx.platform):
+            return StepResult(exit_code=1, message='Для проверки БД необходимо окружение Python')
+        command = [str(host_ops.venv_python_exe(ctx.project_root, ctx.platform)),
+                   '-m', 'commands', 'prepare_tool_extensions']
+        env = {**host_ops.api_env(ctx), **ctx.raw_env, 'ERGO_TOOLS_PHASE': 'setup'}
+        return StepResult(exit_code=subprocess.call(command, cwd=host_ops.api_cwd(ctx), env=env))

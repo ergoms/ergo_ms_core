@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -93,17 +95,26 @@ def view_from_payload(data: dict[str, Any]) -> NodeView | None:
             devices=tuple(devices),
             vram_total_mb=float(gpu.get('vram_total_mb') or 0) if isinstance(gpu, dict) else 0.0,
             egress_ok=bool(budget.get('egress_ok', True)),
+            operations=tuple(x for x in data.get('operations', []) if isinstance(x, str))
+                       if isinstance(data.get('operations'), list) else (),
+            tools_checked_at=str(data.get('tools_checked_at') or ''),
         )
     except (TypeError, ValueError):
         return None
 
 
-def publish_node(client: Any, settings: BalanceSettings, budget: HostBudget) -> None:
+def publish_node(client: Any, settings: BalanceSettings, budget: HostBudget, *, tools=None, states=None) -> None:
     payload = {
         'node_id': settings.node_id,
         'role': settings.cluster_role,
         'primary': settings.cluster_role == ROLE_MANAGER,
         'budget': budget.to_dict(),
+        'operations': list(tools.operations) if tools else [],
+        'tools_checked_at': tools.tools_checked_at if tools else '',
+        'packages': [
+            dict(name=name, status=state['status'], actual_version=state['actual_version'])
+            for name, state in (states or {}).items()
+        ],
     }
     client.set(_node_key(settings.node_id), json.dumps(payload, ensure_ascii=False), ex=settings.node_ttl_sec)
 
@@ -192,9 +203,40 @@ def release_quarantine(client: Any, queue: str | None) -> int:
 def publish_plan(client: Any, plan: NodePlan, ttl_sec: int) -> None:
     client.set(
         _plan_key(plan.node_id),
-        json.dumps(plan.to_overlay(), ensure_ascii=False),
+        json.dumps(dict(plan.to_overlay(), primary=plan.primary), ensure_ascii=False),
         ex=ttl_sec,
     )
+
+
+def retire_missing_agents(client: Any, plans: list[NodePlan], ttl_sec: int) -> None:
+    """Агент мог потерять только наблюдатель бюджета, оставив живой Consumer."""
+    live = {plan.node_id for plan in plans}
+    for key in client.scan_iter(match=f'{PLAN_KEY_PREFIX}*'):
+        node_id = key[len(PLAN_KEY_PREFIX):]
+        if not node_id or node_id in live:
+            continue
+        raw = client.get(key)
+        if not raw:
+            continue
+        try:
+            previous = json.loads(raw)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(previous, dict) or previous.get('node_id') != node_id:
+            continue
+        if previous.get('primary') is not False or not previous.get('allowed_queues'):
+            continue
+        empty = NodePlan(
+            node_id=node_id, primary=False, queues=[], queue_limits={}, queue_classes={},
+            concurrency=0, prefetch_multiplier=1, pause_queues=[],
+        )
+        # При возврате узла или публикации более свежего плана оставляем их в покое.
+        client.eval(
+            "if redis.call('exists', KEYS[1]) == 0 and redis.call('get', KEYS[2]) == ARGV[1] then "
+            "return redis.call('set', KEYS[2], ARGV[2], 'EX', ARGV[3]) end return 0",
+            2, _node_key(node_id), key, raw,
+            json.dumps(dict(empty.to_overlay(), primary=False)), ttl_sec,
+        )
 
 
 def renew_plans(client: Any, ttl_sec: int) -> int:
@@ -208,7 +250,7 @@ def renew_plans(client: Any, ttl_sec: int) -> int:
     renewed = 0
     for key in keys:
         try:
-            if client.expire(key, ttl_sec):
+            if client.exists(_node_key(key[len(PLAN_KEY_PREFIX):])) and client.expire(key, ttl_sec):
                 renewed += 1
         except Exception:  # noqa: BLE001
             continue
@@ -307,11 +349,19 @@ def sync_cluster(project_root: Path, snapshot: Any, *, write: bool) -> None:
     settings = snapshot.settings
     if not settings.cluster_enabled:
         return
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from core.shared.tools.events import now
+    from core.shared.tools.inventory import inspect_plan, local_operations
+    from runtime_requirements.routing import routing_plan
     local = view_from_budget(
         settings.node_id,
         settings.cluster_role == ROLE_MANAGER,
         snapshot.budget,
     )
+    states = inspect_plan(project_root, {}, full=True)
+    local = replace(local, operations=local_operations(project_root, states=states), tools_checked_at=now())
     client = connect(project_root)
     remote: list[NodeView] = []
     previous: dict[str, dict[str, int]] = {}
@@ -320,7 +370,7 @@ def sync_cluster(project_root: Path, snapshot: Any, *, write: bool) -> None:
         snapshot.cluster_note = 'redis'
     else:
         if write:
-            publish_node(client, settings, snapshot.budget)
+            publish_node(client, settings, snapshot.budget, tools=local, states=states)
         remote = list_views(client)
         quarantine_rows = list_quarantine(client)
         for view in _merge_nodes(local, remote):
@@ -349,8 +399,11 @@ def sync_cluster(project_root: Path, snapshot: Any, *, write: bool) -> None:
         | {item.queue for item in catalog.tasks}
     )
 
+    requirements, assignments = routing_plan(project_root)
     plans = plan_cluster(
         nodes,
+        requirements=requirements,
+        assignments=assignments,
         all_queues=queue_names,
         catalog=catalog,
         settings=settings,
@@ -368,6 +421,7 @@ def sync_cluster(project_root: Path, snapshot: Any, *, write: bool) -> None:
     if write and client is not None:
         for plan in plans:
             publish_plan(client, plan, settings.plan_ttl_sec)
+        retire_missing_agents(client, plans, settings.plan_ttl_sec)
 
 
 def _catalog(project_root: Path):

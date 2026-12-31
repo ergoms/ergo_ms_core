@@ -16,7 +16,7 @@ from cli_locale import t  # noqa: E402
 from lifecycle.context import DeploymentTarget
 from lifecycle.pipeline import ParallelStepGroup
 from lifecycle.steps.base import DeploymentStep
-from lifecycle.steps.runtime_requirements_steps import RuntimeRequirementsStep
+from lifecycle.steps.runtime_requirements_steps import DatabaseToolsStep, RuntimeRequirementsStep
 from lifecycle.steps.model_index_steps import InstallRuntimeModelsStep, VerifyRequiredModelsStep
 from lifecycle.steps.common_steps import (
     ClientBuildStep,
@@ -131,7 +131,8 @@ def build_recipe_registry() -> dict[str, RecipeSpec]:
                 EnsureMeilisearchStep(),
                 EnsureNginxStep(),
                 ClientBuildStep(),
-                # До migrate: модульные portable (pgvector и т.п.) должны быть в БД до CREATE EXTENSION.
+                DatabaseToolsStep(),
+                InstallRuntimeModelsStep(),
                 ModuleSetupTasksStep(),
                 VerifyRequiredModelsStep(),
                 MigrateStep(),
@@ -198,7 +199,10 @@ def build_recipe_registry() -> dict[str, RecipeSpec]:
                 _deploy_api_submodules(),
                 RecordDeployRevisionStep(paths=('core/api', 'core/media_api')),
                 PythonInstallStep(),
+                RuntimeRequirementsStep(update=True),
                 BackupDatabaseStep(),
+                DatabaseToolsStep(),
+                InstallRuntimeModelsStep(update=True),
                 MigrateStep(),
                 WarmupCachesStep(),
                 CollectStaticStep(),
@@ -220,7 +224,10 @@ def build_recipe_registry() -> dict[str, RecipeSpec]:
                     NpmInstallStep(),
                     name='python_and_npm',
                 ),
+                RuntimeRequirementsStep(update=True),
                 BackupDatabaseStep(),
+                DatabaseToolsStep(),
+                InstallRuntimeModelsStep(update=True),
                 MigrateStep(),
                 WarmupCachesStep(),
                 CollectStaticStep(),
@@ -260,6 +267,7 @@ def build_recipe_registry() -> dict[str, RecipeSpec]:
                 NpmInstallStep(),
                 RuntimeRequirementsStep(),
                 InstallRuntimeModelsStep(),
+                DatabaseToolsStep(),
                 MigrateStep(),
                 WarmupCachesStep(),
                 DockerMarkSetupStep(),
@@ -279,6 +287,7 @@ def build_recipe_registry() -> dict[str, RecipeSpec]:
                 NpmInstallStep(),
                 RuntimeRequirementsStep(),
                 InstallRuntimeModelsStep(),
+                DatabaseToolsStep(),
                 MigrateStep(),
                 WarmupCachesStep(),
                 DockerMarkSetupStep(),

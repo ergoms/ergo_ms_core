@@ -10,11 +10,12 @@ import tomllib
 import yaml
 
 from lifecycle.modules.catalog import ModuleCatalog
+from .catalog import TOOLS
 from yaml_documents import load_unique_yaml
 
 FILENAME = 'runtime_requirements.yaml'
 _NAME = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
-_PROVIDERS = {'huggingface', 'ollama'}
+_PROVIDERS = {'huggingface', 'ollama', 'speech'}
 
 
 class RuntimeRequirementsError(ValueError):
@@ -56,6 +57,10 @@ def _models(entries, context, *, provider=None):
         if not isinstance(kind, str) or kind not in _PROVIDERS or (provider and kind != provider):
             raise RuntimeRequirementsError(f'{context}: неизвестный provider модели {kind!r}')
         allowed = {'env', 'default', 'required', 'name'} | ({'repo'} if kind == 'huggingface' else {'kind'})
+        if kind == 'speech':
+            allowed = {'name', 'required'}
+            if not isinstance(entry.get('name'), str) or not entry['name'].strip():
+                raise RuntimeRequirementsError(f'{context}: нужно имя модели речи')
         if entry.keys() - allowed:
             raise RuntimeRequirementsError(f'{context}: неизвестные поля модели {sorted(entry.keys() - allowed)}')
         for key, value in entry.items():
@@ -79,6 +84,21 @@ def _models(entries, context, *, provider=None):
 class ToolRequirement:
     name: str
     required: bool = True
+    operations: tuple[str, ...] = ()
+    languages: tuple[str, ...] = ()
+    queues: tuple[str, ...] = ()
+
+
+def _values(entry, key, path):
+    if key not in entry:
+        return ()
+    raw = entry[key]
+    if not isinstance(raw, list) or not raw:
+        raise RuntimeRequirementsError(f'{path}: {key} должен быть непустым списком')
+    values = tuple(_name(item, str(path)) for item in raw)
+    if len(set(values)) != len(values):
+        raise RuntimeRequirementsError(f'{path}: повтор в {key}')
+    return values
 
 
 @dataclass(frozen=True)
@@ -88,6 +108,7 @@ class RuntimeRequirements:
     tools: tuple[ToolRequirement, ...]
     models: tuple[dict, ...]
     python_groups: tuple[str, ...]
+    publications: tuple[dict, ...] = ()
 
 
 def load_manifest(module_dir: Path) -> RuntimeRequirements | None:
@@ -95,9 +116,22 @@ def load_manifest(module_dir: Path) -> RuntimeRequirements | None:
     if not path.is_file():
         return None
     data = _document(path)
-    if type(data.get('schema_version')) is not int or data['schema_version'] != 1:
-        raise RuntimeRequirementsError(f'{path}: поддерживается schema_version: 1')
+    if type(data.get('schema_version')) is not int or data['schema_version'] not in (1, 2):
+        raise RuntimeRequirementsError(f'{path}: поддерживается schema_version: 1 или 2')
     unknown = data.keys() - {'schema_version', 'module', 'tools', 'models', 'python'}
+    publications = []
+    if data['schema_version'] == 2:
+        unknown.discard('publications')
+        raw_publications = data.get('publications', [])
+        if not isinstance(raw_publications, list):
+            raise RuntimeRequirementsError(f'{path}: publications должен быть списком')
+        for item in raw_publications:
+            if (not isinstance(item, dict) or item.keys() != {'name', 'provider', 'base'}
+                    or item['provider'] != 'ollama' or not isinstance(item['base'], str) or not item['base'].strip()
+                    or not isinstance(item['name'], str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', item['name'])
+                    or any(p['name'] == item['name'] for p in publications)):
+                raise RuntimeRequirementsError(f'{path}: недопустимое описание публикации')
+            publications.append(item)
     if unknown:
         raise RuntimeRequirementsError(f'{path}: неизвестные поля {sorted(unknown)}')
     if data.get('module', module_dir.name) != module_dir.name:
@@ -106,14 +140,27 @@ def load_manifest(module_dir: Path) -> RuntimeRequirements | None:
     if not isinstance(raw_tools, list):
         raise RuntimeRequirementsError(f'{path}: tools должен быть списком')
     tools = []
+    fields = {'name', 'required'}
+    if data['schema_version'] == 2:
+        fields.update(('operations', 'languages', 'queues'))
     for raw in raw_tools:
         entry = {'name': raw} if isinstance(raw, str) else raw
-        if not isinstance(entry, dict) or entry.keys() - {'name', 'required'}:
+        if not isinstance(entry, dict) or entry.keys() - fields:
             raise RuntimeRequirementsError(f'{path}: недопустимое описание инструмента')
         name = _name(entry.get('name'), str(path))
         if any(tool.name == name for tool in tools):
             raise RuntimeRequirementsError(f'{path}: повторный инструмент {name}')
-        tools.append(ToolRequirement(name, _required(entry, str(path))))
+        operations = _values(entry, 'operations', path)
+        languages = _values(entry, 'languages', path)
+        queues = _values(entry, 'queues', path)
+        if data['schema_version'] == 2:
+            spec = TOOLS.get(name)
+            if not spec:
+                raise RuntimeRequirementsError(f'{path}: неизвестный инструмент {name}')
+            operations = operations or spec.operations
+            if set(operations) - set(spec.operations) or set(languages) - set(spec.languages):
+                raise RuntimeRequirementsError(f'{path}: неподдерживаемые операции или языки {name}')
+        tools.append(ToolRequirement(name, _required(entry, str(path)), operations, languages, queues))
     python = data.get('python', {})
     if not isinstance(python, dict) or python.keys() - {'groups'}:
         raise RuntimeRequirementsError(f'{path}: python допускает только groups')
@@ -123,7 +170,7 @@ def load_manifest(module_dir: Path) -> RuntimeRequirements | None:
     groups = tuple(_name(group, str(path)) for group in groups)
     if len(groups) != len(set(groups)):
         raise RuntimeRequirementsError(f'{path}: повторная Python-группа')
-    return RuntimeRequirements(module_dir.name, path, tuple(tools), tuple(_models(data.get('models', []), str(path))), groups)
+    return RuntimeRequirements(module_dir.name, path, tuple(tools), tuple(_models(data.get('models', []), str(path))), groups, tuple(publications))
 
 
 def discover_requirements(root: Path) -> tuple[RuntimeRequirements, ...]:

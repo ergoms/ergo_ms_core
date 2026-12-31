@@ -128,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == 'list':
             return cmd_list(root)
+        from runtime_requirements.phase import require_installation
+        require_installation()
         return cmd_install(root, repo=args.repo, force=args.force, include_optional=args.include_optional)
     except (RuntimeRequirementsError, ValueError, OSError) as exc:
         print(format_console('error', str(exc)), file=sys.stderr)

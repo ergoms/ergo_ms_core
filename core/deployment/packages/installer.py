@@ -147,6 +147,11 @@ def install_package(
     refresh: bool = False,
 ) -> int:
     """Установить пакет по имени. Код выхода 0/1."""
+    from runtime_requirements.phase import installing
+    from runtime_requirements.catalog import TOOLS
+    if name in TOOLS and not installing():
+        print(format_console('error', 'Установка инструментов доступна при подготовке выпуска'), file=sys.stderr)
+        return 1
     try:
         spec = get_package(root, name)
     except PackageRegistryError as exc:
@@ -209,8 +214,27 @@ def uninstall_package(
         print(format_console('error', f'Пакет не найден в реестре: {name}'), file=sys.stderr)
         return 1
 
+    from runtime_requirements import RuntimeRequirementsError, discover_requirements
+
     dest = package_dir(root, spec.dest)
     try:
+        base = packages_dir(root).resolve()
+        if base != root.resolve() / 'virtual_env' / 'packages':
+            raise PackageInstallError('Нельзя удалить пакет через ссылку на общее хранилище')
+        targets = [dest] + ([base / extra for extra in spec.extra_dirs] if purge_extra else [])
+        protected = [base / 'postgres', base / 'ollama_models', base / 'models']
+        # Проверяем весь список до первого удаления, включая вложенные каталоги и ссылки.
+        for other in discover_packages(root).values():
+            if other.name != name:
+                protected.extend(base / part for part in (other.dest, *other.extra_dirs))
+        for target in targets:
+            path = target.resolve()
+            if (path == base or not path.is_relative_to(base) or path != target.absolute()
+                    or any(path.is_relative_to(p.resolve()) or p.resolve().is_relative_to(path) for p in protected)):
+                raise PackageInstallError(f'Удаление общего или внешнего каталога пакета {name} запрещено')
+        for manifest in discover_requirements(root):
+            if any(tool.name == name for tool in manifest.tools):
+                raise PackageInstallError(f'{name} используется модулем {manifest.module}')
         if dest.exists():
             print(format_console('info', f'Удаление {dest}'))
             shutil.rmtree(dest)
@@ -224,9 +248,9 @@ def uninstall_package(
                 extra_path = base / extra
                 if extra_path.exists():
                     print(format_console('info', f'Удаление extra: {extra_path}'))
-                    shutil.rmtree(extra_path, ignore_errors=True)
+                    shutil.rmtree(extra_path)
                     print(format_console('ok', f'Удалено: {extra}'))
-    except OSError as exc:
+    except (OSError, ValueError, RuntimeError, PackageInstallError, PackageRegistryError, RuntimeRequirementsError) as exc:
         print(format_console('error', f'Не удалось удалить пакет {name}: {exc}'), file=sys.stderr)
         return 1
     return 0
